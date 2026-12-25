@@ -210,6 +210,23 @@ Rapier's WebAssembly takes about 1.6 MB of the first load.
 
 ## 8. Server
 
-Java 21, Spring Boot, PostgreSQL, Flyway. For now it only starts, migrates and answers
-`/actuator/health`. Settings come from `DB_URL`, `DB_USER` and `DB_PASSWORD`. The API contract will be an
-OpenAPI file, and money and results are decided on the server.
+Java 21, Spring Boot, PostgreSQL, Flyway. Settings come from `DB_URL`, `DB_USER`, `DB_PASSWORD` and
+`FORWARD_HEADERS` (`native` behind a proxy that sets the player's address and https). `/actuator/health` tells
+whether it runs.
+
+- `api/openapi.yaml` is the contract. `npm run api` writes `web/src/contracts/api.ts` from it. Server tests check
+  every answer against it and that no operation is missing on either side.
+- Vite sends `/api` to `localhost:8080`, so the page and the API have one origin. Production must do the same.
+- The game works without the server and without an account. Then nothing is saved.
+- An account is a nickname and a password. There is no e-mail, so a forgotten password cannot be restored yet.
+- A session is a random token in an HttpOnly cookie for 60 days. The database has only its hash.
+  `Sessions.find` gives the account of a token, also for other transports.
+- Every request that is not a GET needs the header `X-Game-Client`, which other sites cannot send. A WebSocket
+  handshake cannot carry it, so there the `Origin` has to be checked instead.
+- Money is whole so'm and changes only in `Wallet.change`, which writes an entry in the same transaction. An entry is
+  unique by its kind and subject, so nothing is paid twice.
+- `CarCatalogue` has ids and prices; `web/src/vehicle/cars.ts` has how the cars drive. A new car needs both.
+- Distance driven is reported by the client as a growing total for each time the game is opened. The server cuts off
+  what exceeds 70 m/s. No money depends on it.
+- The build copies `cities/*.json`, so the server knows a new city after it is built again.
+- Tests use the schema `game_test` of the local database.
