@@ -7,6 +7,8 @@ export interface WorldUniforms {
   readonly uNight: IUniform<number>;
   /** Colour that water and glass reflect. */
   readonly uSky: IUniform<Color>;
+  /** Water on the ground, 0..1. */
+  readonly uWet: IUniform<number>;
 }
 
 export interface WorldMaterials {
@@ -24,6 +26,7 @@ export const RenderOrder = { Sky: -10, Plain: -9, Ground: -8, Asphalt: -7 } as c
 const COMMON = /* glsl */ `
 uniform float uNight;
 uniform vec3 uSky;
+uniform float uWet;
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -71,7 +74,7 @@ float grain = noise(vWorld.xz * 0.35) * 0.6 + noise(vWorld.xz * 0.045) * 0.7;
 diffuseColor.rgb *= mix(0.80 + 0.30 * grain, 1.0, water);
 float grazing = pow(1.0 - clamp(normalize(cameraPosition - vWorld).y, 0.0, 1.0), 4.0);
 totalEmissiveRadiance += uSky * (water * (0.08 + 0.6 * grazing));
-diffuseColor.rgb *= 1.0 - 0.6 * water * grazing;
+diffuseColor.rgb *= (1.0 - 0.6 * water * grazing) * (1.0 - 0.28 * uWet * (1.0 - water));
 `;
 
 /** Lane markings. vDetail: metres to the right of the centre, metres along, half width, code (build/ground.ts). */
@@ -110,6 +113,15 @@ if (style > 0.5) {
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, paintColor, paint * 0.85);
 }
+if (uWet > 0.0) {
+  // A film of water everywhere and puddles in the low places. They reflect the sky colour, not the scene.
+  float hollow = noise(vWorld.xz * 0.11) * 0.65 + noise(vWorld.xz * 0.43) * 0.35;
+  float puddle = smoothstep(0.76 - 0.26 * uWet, 0.92 - 0.26 * uWet, hollow) * smoothstep(0.1, 0.5, uWet);
+  float fresnel = 0.04 + 0.7 * pow(1.0 - clamp(normalize(cameraPosition - vWorld).y, 0.0, 1.0), 4.0);
+  float mirror = fresnel * mix(0.35 * uWet, 1.0, puddle);
+  diffuseColor.rgb *= (1.0 - 0.45 * uWet) * (1.0 - 0.35 * puddle) * (1.0 - mirror);
+  totalEmissiveRadiance += uSky * mirror;
+}
 `;
 
 /** Alpha 0 marks parts that shine at night. */
@@ -139,7 +151,7 @@ function lambert(uniforms: WorldUniforms, key: string, fragment: string, detail:
 }
 
 export function createMaterials(): WorldMaterials {
-  const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() } };
+  const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 } };
   const building = lambert(uniforms, 'building', FACADE, true);
   const ground = lambert(uniforms, 'ground', GROUND, false);
   const asphalt = lambert(uniforms, 'asphalt', ASPHALT, true);

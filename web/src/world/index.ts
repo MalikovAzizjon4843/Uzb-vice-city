@@ -31,7 +31,7 @@ interface Installed extends LoadedBlock {
 }
 
 export const createWorld: CreateWorld = async (ctx) => {
-  const { scene, city, debug, rapier, physics } = ctx;
+  const { scene, city, debug, rapier, physics, weather } = ctx;
   const manifest = await loadManifest(city.id);
   const projection = createProjection(city.center);
   const spawns = manifest?.spawns.length
@@ -45,7 +45,7 @@ export const createWorld: CreateWorld = async (ctx) => {
   const listeners = new Set<() => void>();
   const focus = { x: spawns[0]!.x, z: spawns[0]!.z };
   let timeOfDay = START_HOUR;
-  sky.setTime(timeOfDay);
+  sky.setConditions(timeOfDay, weather);
 
   const removeColliders = (colliders: readonly Collider[]): void => {
     for (const c of colliders) physics.removeCollider(c, false);
@@ -122,7 +122,7 @@ export const createWorld: CreateWorld = async (ctx) => {
     },
     setTimeOfDay(hours) {
       timeOfDay = wrapHours(hours);
-      sky.setTime(timeOfDay);
+      sky.setConditions(timeOfDay, weather);
     },
     get darkness() {
       return sky.darkness;
@@ -130,7 +130,7 @@ export const createWorld: CreateWorld = async (ctx) => {
     update(frameDt) {
       timeOfDay = wrapHours(timeOfDay + frameDt / SECONDS_PER_HOUR);
       sky.follow(focus.x, focus.z);
-      sky.setTime(timeOfDay);
+      sky.setConditions(timeOfDay, weather);
       streamer.pump(INSTALL_BUDGET_MS);
       for (const { view } of streamer.views.values()) view.update(focus.x, focus.z);
       if (debug.enabled) {
