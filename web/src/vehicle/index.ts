@@ -43,6 +43,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
     wheelsOnGround: 0,
     resets: 0,
     bonnetView: bonnetView(chosen, new Vector3()),
+    roofTop: roofTop(chosen, new Vector3()),
   };
   const pose = {
     steerAngle: 0,
@@ -124,6 +125,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
       chosen = next;
       ({ car, model } = build(next));
       bonnetView(next, state.bonnetView);
+      roofTop(next, state.roofTop);
       pose.wheels = car.wheels.map(({ x, y, z }) => ({ x, y, z, spin: 0 }));
       // A longer car may not fit where the shorter one stood.
       if (isFree(here)) reset(here);
@@ -165,6 +167,10 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
     },
   };
 };
+
+function roofTop({ spec: { body } }: Car, out: Vector3): Vector3 {
+  return out.set(0, body.roof, -(body.cabin[1] + body.cabin[2]) / 2);
+}
 
 /** In front of the windscreen, so the bonnet is in view and the glass is not. */
 function bonnetView({ spec: { body } }: Car, out: Vector3): Vector3 {

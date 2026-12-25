@@ -49,6 +49,8 @@ export interface VehicleState {
   readonly resets: number;
   /** Where the bonnet camera sits, in vehicle space. Changes with the car. */
   readonly bonnetView: Vector3;
+  /** Middle of the roof, in vehicle space. Changes with the car. */
+  readonly roofTop: Vector3;
 }
 
 /** Sampled once per simulation step. */

@@ -19,6 +19,7 @@ describe('CameraRig', () => {
     steerAngle: 0,
     wheelsOnGround: 4,
     resets: 0,
+    roofTop: new Vector3(0, 1.4, 0),
     bonnetView: new Vector3(0, 1.17, -0.85),
   };
   let camera: PerspectiveCamera;

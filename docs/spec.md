@@ -228,6 +228,8 @@ rules and draws nothing.
     than 10 km/h over the limit (1 at most) and 0.2 per tenth of the expected time of delay (2 at most), rounded, never
     under 1. The tip is 15 % for 5 stars and 5 % for 4.
   - A ride that the player ends early pays nothing and gets 1 star.
+- `TaxiApi.setActive(false)` is for other modes such as races: the taxi disappears, frees the minimap overlay and books
+  nothing.
 - The rating is the average of the last 50 rides.
 - What the server cannot take from a report without checking: seconds, hits, rough and speeding seconds, and that the
   order was really offered.

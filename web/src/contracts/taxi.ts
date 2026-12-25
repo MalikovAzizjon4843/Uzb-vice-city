@@ -71,4 +71,9 @@ export interface TaxiApi extends GameSystem {
   readonly onDuty: boolean;
   /** Going off duty with a passenger in the car abandons the ride. */
   setOnDuty(on: boolean): void;
+  /**
+   * False takes the taxi out of the game while another mode runs: no panel, keys, markers or route. A ride that is
+   * under way is dropped and not booked. The minimap overlay is then free for the other mode.
+   */
+  setActive(active: boolean): void;
 }
