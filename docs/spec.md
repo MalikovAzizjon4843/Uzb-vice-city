@@ -100,9 +100,9 @@ and the ground is flat.
 `web/src/core/createGame.ts` creates everything and is the only place that steps physics or renders.
 
 ```
-start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createCamera
+start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createCamera -> createHud
 step    fixedUpdate (all) -> physics.step -> postPhysics (all)          exactly 1/60 s, 0 to 5 per frame
-frame   world.setFocus -> update: vehicle, world, camera -> render
+frame   world.setFocus -> update: vehicle, world, camera, hud -> render
 ```
 
 - Simulation code uses `dt` from `fixedUpdate`, never the frame time.
@@ -119,6 +119,7 @@ frame   world.setFocus -> update: vehicle, world, camera -> render
 | world | lights, sky, ground cover, roads, buildings, props | buildings and props, added and removed with their block |
 | vehicle | car body, meshes, player input (keyboard, touch) | the car |
 | camera | its button, moves `ctx.camera` | none |
+| hud | speed, gear, limit, clock, street name, minimap (DOM and 2D canvas) | none |
 
 - World: `loadAround` resolves only when colliders exist too, so the car never appears inside a wall that
   has not loaded. Block work (fetch, decode, meshes) belongs in a Web Worker. Roads have no colliders:
@@ -141,6 +142,10 @@ frame   world.setFocus -> update: vehicle, world, camera -> render
 - Camera modes are `chase`, `hood` and `orbit`. Chase and orbit stop at colliders of the `Building` group.
 - Touch controls take the bottom corners and the camera button the top right one, on touch screens only.
 - Minimap and traffic read roads from `world.loadedBlocks`.
+- The HUD is plain DOM, not Vue, because it changes every frame. It takes no pointer events. With a mouse the
+  map is bottom left and the speed bottom right; after the first touch both move to the top left.
+- The minimap turns with the car and draws each nearby block once into a tile, at most one tile per frame.
+  The red line is the city border.
 - Every collider sets its group with `collisionGroups()`.
 - Extra debug lines: `ctx.debug.set('Blocks', 9)`.
 

@@ -3,6 +3,7 @@ import { createCamera } from '../camera';
 import type { CityConfig } from '../contracts/city';
 import type { DebugSink, GameContext, GameSystem } from '../contracts/game';
 import { FIXED_DT } from '../contracts/units';
+import { createHud } from '../hud';
 import { createVehicle } from '../vehicle';
 import { createWorld } from '../world';
 import { FixedStepClock } from './fixedStep';
@@ -71,9 +72,11 @@ export async function createGame(host: HTMLElement, city: CityConfig, probe: Fra
     const cameraRig = createCamera(ctx, { target: vehicle.state });
     cleanups.push(() => cameraRig.dispose());
     cameraRig.snap();
+    const hud = createHud(ctx, { world, target: vehicle.state });
+    cleanups.push(() => hud.dispose());
 
-    // Order matters: the camera follows the pose that the vehicle has just interpolated.
-    const systems: readonly GameSystem[] = [vehicle, world, cameraRig];
+    // Order matters: the camera and the HUD read the pose that the vehicle has just interpolated.
+    const systems: readonly GameSystem[] = [vehicle, world, cameraRig, hud];
     const clock = new FixedStepClock(FIXED_DT);
     let last: number | null = null;
 

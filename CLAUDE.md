@@ -24,6 +24,7 @@ each other. Code, comments and commits are in English; text the player sees is i
 | `tools/`, `web/public/cities/` | converter |
 | `web/src/world` | world streaming and rendering |
 | `web/src/vehicle`, `web/src/camera` | driving, input, camera |
+| `web/src/hud` | HUD and minimap |
 | `web/src/contracts`, `web/src/core`, `docs/spec.md` | shared |
 
 Stay in your folder. A change to a shared one is its own commit, updates `docs/spec.md` when behaviour
