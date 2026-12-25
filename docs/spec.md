@@ -60,6 +60,9 @@ relative to its north-west (minimum) corner.
   a wrong orientation, a road outside its block and any number that does not fit.
 - Height: the `height` tag, else `building:levels` x 3.2, else a guess from the kind. `heightSource` says
   which.
+- Road nodes within 0.5 m of a block border are moved onto it, and road nodes closer than that to each other
+  are merged. A piece can still be very short where a road cuts the corner of a block, so readers must accept
+  any length above zero.
 - Areas are stored in drawing order: a later one lies on top of an earlier one.
 - A drivable road does not run into a building, though a driveway may end at its wall. Where one goes
   through a building, the part above it starts at 4.5 m (`minHeight`), and so do canopies.
