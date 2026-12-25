@@ -383,6 +383,19 @@ describe('satellite footprints', () => {
     expect(report.buildings).toMatchObject({ osm: 1, footprints: 2, trimmed: 1, dropped: 1 });
     expect(output.attribution).toHaveLength(2);
   });
+
+  it('are not believed where a footpath crosses them', () => {
+    const map = new Draw();
+    map.way(
+      [
+        [0, 20],
+        [200, 20],
+      ],
+      { highway: 'footway' },
+    );
+    const { buildings } = map.build([square(40, 10, 60, 30), square(100, 21, 120, 40)]);
+    expect(buildings).toHaveLength(1);
+  });
 });
 
 describe('ground', () => {

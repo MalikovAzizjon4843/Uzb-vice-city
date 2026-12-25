@@ -370,18 +370,29 @@ export interface ClearResult {
 
 /**
  * Buildings are solid in the game and roads are not, so a building on a road would be an invisible trap.
- * A road through an OSM building becomes a passage under it. A footprint gives way to the road.
+ * A road through an OSM building becomes a passage under it. A footprint gives way to the road, and one that
+ * a footpath crosses is most likely a paved square or a shadow, not a building.
  */
 export function clearRoads(structures: readonly Structure[], pieces: readonly RoadPiece[]): ClearResult {
   const roads = new SpatialIndex<RoadPiece>();
-  for (const p of pieces)
-    if (isDrivable(p.class) && !p.tunnel) roads.add(boxOf([p.line], toUnits(p.width / 2)), p);
+  const paths = new SpatialIndex<RoadPiece>();
+  for (const p of pieces) {
+    if (p.tunnel) continue;
+    if (isDrivable(p.class)) roads.add(boxOf([p.line], toUnits(p.width / 2)), p);
+    else if (!p.passage) paths.add(boxOf([p.line]), p);
+  }
+  const lengthInside = (lines: readonly RoadPiece[], polygon: Polygon): number =>
+    sum(lines.flatMap((r) => intersect(corridor(r.line, 1, 'flat'), [polygon])).map(areaOf));
 
   const out: Structure[] = [];
   let passages = 0;
   let trimmed = 0;
   let dropped = 0;
   for (const s of structures) {
+    if (s.source === 'footprint' && lengthInside(paths.query(boxOf(s.polygon)), s.polygon) > 2) {
+      dropped++;
+      continue;
+    }
     const near = s.minHeight >= CLEARANCE ? [] : roads.query(boxOf(s.polygon));
     if (near.length === 0) {
       out.push(s);
@@ -403,9 +414,7 @@ export function clearRoads(structures: readonly Structure[], pieces: readonly Ro
       continue;
     }
     // Widths are often guesses, so only a road whose middle goes through the building opens it.
-    const through = near.filter(
-      (r) => sum(intersect(corridor(r.line, 1, 'flat'), [s.polygon]).map(areaOf)) > 1,
-    );
+    const through = near.filter((r) => lengthInside([r], s.polygon) > 1);
     if (through.length === 0) {
       out.push(s);
       continue;
