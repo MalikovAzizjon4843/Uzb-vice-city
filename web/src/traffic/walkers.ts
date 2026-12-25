@@ -19,6 +19,7 @@ const CROSS_HURRY = 1.2;
 const SAFE_GAP = 4.5;
 const LOOK_EVERY = 0.3;
 const MAX_WAIT = 40;
+const ROAD_CHECK_STEP = 1.5;
 const LIE_TIME = 3;
 const RISE_TIME = 1.2;
 /** Below this a car pushes people aside instead of knocking them down, m/s. */
@@ -88,6 +89,8 @@ export interface WalkerSurroundings extends CarSurroundings {
   readonly cars: readonly Car[];
   /** True when a wall stands between the two points. */
   isWalled(ax: number, az: number, bx: number, bz: number): boolean;
+  /** True on the carriageway of a road with traffic. */
+  isOnRoad(x: number, z: number): boolean;
 }
 
 export class WalkerSim {
@@ -104,7 +107,7 @@ export class WalkerSim {
   }
 
   /** `share` is the place along the pavement, 0..1. */
-  spawn(pavement: Pavement, share: number, around: Pick<WalkerSurroundings, 'isWalled'>): Walker | null {
+  spawn(pavement: Pavement, share: number, around: Pick<WalkerSurroundings, 'isWalled' | 'isOnRoad'>): Walker | null {
     if (this.#isBlocked(pavement, around)) return null;
     const random = this.#random;
     const shape = random() < 0.45 ? 1 : 0;
@@ -192,6 +195,8 @@ export class WalkerSim {
       const rule = n < 2 ? null : crossingRule(across);
       const walk = rule && crosswalkOf(across);
       if (!walk || across === w.cameBy) return;
+      // Inside a junction of several nodes a corner can lie on the next road.
+      if (around.isOnRoad(walk.ax, walk.az) || around.isOnRoad(walk.bx, walk.bz)) return;
       const free = rule === 'free';
       const straight = Math.max(0, dx * -across.dz * (toRight ? 1 : -1) + dz * across.dx * (toRight ? 1 : -1));
       options.push({
@@ -400,13 +405,21 @@ export class WalkerSim {
     w.now.fall = 0;
   }
 
-  #isBlocked(pavement: Pavement, around: Pick<WalkerSurroundings, 'isWalled'>): boolean {
+  #isBlocked(pavement: Pavement, around: Pick<WalkerSurroundings, 'isWalled' | 'isOnRoad'>): boolean {
     if (pavement.blocked === null) {
       const p = pavement.path.points;
       pavement.blocked = false;
       for (let i = 0; i + 3 < p.length && !pavement.blocked; i += 2) {
         pavement.blocked = around.isWalled(p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!);
       }
+      // Beside a narrow median, or inside a large junction, the pavement would lie on another road.
+      const { path } = pavement;
+      let onRoad = 0;
+      for (let s = 0; s <= path.length && onRoad < 2; s += ROAD_CHECK_STEP) {
+        const { x, z } = path.at(s, { x: 0, z: 0, dx: 0, dz: 0 });
+        if (around.isOnRoad(x, z)) onRoad++;
+      }
+      pavement.blocked ||= onRoad > 1;
     }
     return pavement.blocked;
   }

@@ -12,7 +12,7 @@ import type { Limits } from './population';
 import { Population } from './population';
 import { createRandom } from './random';
 import type { Arm } from './roadGraph';
-import { RoadGraph } from './roadGraph';
+import { RoadGraph, hasTraffic } from './roadGraph';
 import { SignalView } from './signalView';
 import type { Crosswalk } from './walkPaths';
 import { Pavements, crosswalkOf } from './walkPaths';
@@ -75,6 +75,10 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
       ray.dir = { x: (bx - ax) / length, y: 0, z: (bz - az) / length };
       const hit: { collider: Collider } | null = ctx.physics.castRay(ray, length, true, undefined, walls);
       return hit !== null;
+    },
+    isOnRoad(x, z) {
+      const hit = world.nearestRoad(x, z, 15);
+      return hit !== null && hasTraffic(hit.road) && hit.distance < hit.road.width / 2 - 0.2;
     },
   };
 

@@ -14,11 +14,12 @@ import { Path, offsetLine } from '../src/traffic/path';
 import { wantedCars, wantedWalkers } from '../src/traffic/population';
 import { createRandom } from '../src/traffic/random';
 import type { Lane, Movement } from '../src/traffic/roadGraph';
-import { RoadGraph, lanesOf, movesOf } from '../src/traffic/roadGraph';
+import { RoadGraph, hasTraffic, lanesOf, movesOf } from '../src/traffic/roadGraph';
 import { lightAt, mayGo } from '../src/traffic/signals';
-import { Pavements, cornerAt, crossingRule, walkArms } from '../src/traffic/walkPaths';
+import { Pavements, cornerAt, crossingRule, isWalkable, walkArms } from '../src/traffic/walkPaths';
 import type { WalkerSurroundings } from '../src/traffic/walkers';
 import { WalkerSim } from '../src/traffic/walkers';
+import { RoadIndex } from '../src/world/roadIndex';
 
 const road = (points: number[], startNode: number, endNode: number, over: Partial<Road> = {}): Road => ({
   class: RoadClass.Secondary, oneway: false, bridge: false, tunnel: false, roundabout: false, unpaved: false,
@@ -42,6 +43,7 @@ const FAR_AWAY = { x: 9999, z: 9999, heading: 0, vx: 0, vz: 0 };
 const around = (time: number, over: Partial<CarSurroundings> = {}): CarSurroundings => ({
   time, player: FAR_AWAY, obstacles: [], weather: { wetness: 0, visibility: 900 }, isVisible: () => true, ...over,
 });
+const cities = readdirSync(fileURLToPath(new URL('../public/cities/', import.meta.url)));
 const generated = (id: string): LoadedBlock[] => {
   const dir = fileURLToPath(new URL(`../public/cities/${id}/blocks/`, import.meta.url));
   return readdirSync(dir).map((f) => decodeBlock(new Uint8Array(readFileSync(dir + f))));
@@ -275,7 +277,6 @@ describe('cars', () => {
   });
 
   // Every generated city must keep moving without cars driving through each other.
-  const cities = readdirSync(fileURLToPath(new URL('../public/cities/', import.meta.url)));
   const maps = [
     ...cities.map((id) => [id, () => generated(id), 200] as const),
     ...[1, 2, 3, 4, 5, 6].map((seed) => [`crooked town ${seed}`, () => [crookedTown(seed)], 60] as const),
@@ -373,7 +374,7 @@ describe('people', () => {
     const cars = new CarSim(random, () => {});
     const player: PlayerBox = { ...FAR_AWAY, halfLength: 2.15, halfWidth: 0.9 };
     const scene = (time: number, over: Partial<WalkerSurroundings> = {}): WalkerSurroundings => ({
-      ...around(time), playerBox: player, cars: cars.cars, isWalled: () => false, ...over,
+      ...around(time), playerBox: player, cars: cars.cars, isWalled: () => false, isOnRoad: () => false, ...over,
     });
     const edges = [...graph.edges.values()];
     return { events, graph, pavements, sim, cars, scene, edges, random };
@@ -404,6 +405,37 @@ describe('people', () => {
     expect(crossed).toBeGreaterThan(20);
     expect([startedAtGreen, onRoad]).toEqual([0, 0]);
   }, 30_000);
+
+  it.each(cities)('stay off the carriageways of %s except on crossings', (id) => {
+    const blocks = generated(id);
+    const graph = graphOf(...blocks);
+    const index = blocks.map((b) => new RoadIndex(b, b.roads.filter(hasTraffic)));
+    const isOnRoad = (x: number, z: number): boolean =>
+      index.some((i) => {
+        const hit = i.nearest(x, z, 15);
+        return hit !== null && hit.distance < hit.road.width / 2 - 0.2;
+      });
+    const pavements = new Pavements();
+    const random = createRandom(9);
+    const sim = new WalkerSim(random, pavements, () => {});
+    const player: PlayerBox = { ...FAR_AWAY, halfLength: 2.15, halfWidth: 0.9 };
+    const scene = (time: number): WalkerSurroundings => ({ ...around(time), playerBox: player, cars: [], isWalled: () => false, isOnRoad });
+    const edges = [...graph.edges.values()].filter((e) => isWalkable(e) && e.length > 5);
+    for (let i = 0; i < 400; i++) sim.spawn(pavements.of(edges[Math.floor(random() * edges.length)]!)[i % 2]!, random(), scene(0));
+    const start = sim.walkers.length;
+    let checks = 0, wrong = 0;
+    for (let i = 0; i < 60 * 60; i++) {
+      sim.step(FIXED_DT, scene(i * FIXED_DT));
+      if (i % 60 !== 0) continue;
+      for (const w of sim.walkers) {
+        checks++;
+        if (w.state !== 'crossing' && isOnRoad(w.x, w.z)) wrong++;
+      }
+    }
+    expect(start).toBeGreaterThan(150);
+    expect(sim.walkers.length).toBeGreaterThan(start * 0.95);
+    expect(wrong / checks).toBeLessThan(0.01);
+  }, 60_000);
 
   it('do not step in front of a car', () => {
     const { cars, graph } = setup(junction([{ width: 7, lanes: 2 }]));
