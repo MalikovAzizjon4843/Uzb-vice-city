@@ -114,7 +114,7 @@ function findBlockedRoads(blocks: readonly BlockData[]): string[] {
 }
 
 /** True when two sides that are not neighbours cross. Touching is allowed. */
-function crossesItself(ring: readonly number[]): boolean {
+export function crossesItself(ring: readonly number[]): boolean {
   const n = ring.length / 2;
   const at = (i: number): [number, number] => [ring[(i % n) * 2]!, ring[(i % n) * 2 + 1]!];
   const side = (a: [number, number], b: [number, number], c: [number, number]): number =>

@@ -70,16 +70,60 @@ function combine(type: ClipType, subject: Paths64, clip: Paths64, rule = FillRul
   const visit = (parent: PolyTree64): void => {
     for (let i = 0; i < parent.count; i++) {
       const outer = parent.child(i);
-      const polygon: Polygon = [outer.poly!];
+      const rings = [outer.poly!];
       for (let j = 0; j < outer.count; j++) {
-        polygon.push(outer.child(j).poly!);
+        rings.push(outer.child(j).poly!);
         visit(outer.child(j));
       }
-      out.push(polygon);
+      const [outline, ...holes] = rings.map(withoutCrossings);
+      if (outline) out.push([outline, ...holes.filter((h) => h !== null)]);
     }
   };
   visit(tree);
   return out;
+}
+
+/**
+ * Clipper rounds new corners to the grid, which can push a corner over a side that passes within a unit of it.
+ * The tiny loop behind such a crossing becomes one corner. Null when nothing is left of the ring.
+ */
+export function withoutCrossings(ring: Path64): Path64 | null {
+  let points = ring;
+  for (let hit = findCrossing(points); hit; hit = findCrossing(points)) {
+    const { i, j, at } = hit;
+    const loop = points.slice(i + 1, j + 1);
+    const rest = [...points.slice(j + 1), ...points.slice(0, i + 1)];
+    // Both arcs have at least two corners, so the ring gets shorter every time.
+    points = [at, ...(areaOf([loop]) > areaOf([rest]) ? loop : rest)];
+  }
+  return points.length >= 3 && areaOf([points]) > 0 ? points : null;
+}
+
+/** Two sides that are not neighbours and cross, by the index of their first corner. Touching is allowed. */
+function findCrossing(ring: Path64): { i: number; j: number; at: Point } | null {
+  const n = ring.length;
+  const sides = ring.map((a, i) => {
+    const b = ring[(i + 1) % n]!;
+    return { i, a, b, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x) };
+  });
+  sides.sort((s, t) => s.x0 - t.x0);
+  const turn = (a: Point, b: Point, c: Point): number => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  for (let k = 0; k < n; k++) {
+    const s = sides[k]!;
+    for (let m = k + 1; m < n && sides[m]!.x0 <= s.x1; m++) {
+      const t = sides[m]!;
+      const apart = Math.abs(s.i - t.i);
+      if (apart === 1 || apart === n - 1) continue;
+      const a = turn(t.a, t.b, s.a);
+      const b = turn(t.a, t.b, s.b);
+      if (Math.sign(a) * Math.sign(b) >= 0) continue;
+      if (Math.sign(turn(s.a, s.b, t.a)) * Math.sign(turn(s.a, s.b, t.b)) >= 0) continue;
+      const f = a / (a - b);
+      const at = { x: Math.round(s.a.x + (s.b.x - s.a.x) * f), y: Math.round(s.a.y + (s.b.y - s.a.y) * f) };
+      return { i: Math.min(s.i, t.i), j: Math.max(s.i, t.i), at };
+    }
+  }
+  return null;
 }
 
 /** True on the edge too. A place inside a hole is outside. */
