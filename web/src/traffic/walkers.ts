@@ -260,7 +260,7 @@ export class WalkerSim {
     const { arm } = walk;
     const need = Math.hypot(walk.bx - walk.ax, walk.bz - walk.az) / (w.pace * CROSS_HURRY);
     if (crossingRule(arm) === 'light') {
-      let best = null, parallel = 0.7;
+      let best = arm.node.crossingLight, parallel = 0.7;
       for (const a of arm.node.approaches.values()) {
         const dot = a.arm === arm ? 2 : Math.abs(a.arm.dx * arm.dx + a.arm.dz * arm.dz);
         if (dot <= parallel) continue;

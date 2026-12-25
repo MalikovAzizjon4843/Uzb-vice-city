@@ -194,6 +194,16 @@ describe('traffic lights', () => {
     expect(graph.approaches[0]!.arm.edge.road.endNode).toBe(1);
   });
 
+  it('take the marked crossing next to them instead of a second one', () => {
+    const graph = graphOf(block([
+      road([100, 200, 200, 200], 1, 2), road([200, 200, 206, 200], 2, 3), road([206, 200, 400, 200], 3, 4),
+    ], [light(200, 200, 2), { kind: PointKind.Crossing, x: 206, z: 200, heading: 0, node: 3 }]));
+    const [at, beside] = [graph.nodes.get(2)!, graph.nodes.get(3)!];
+    expect(crossingRule(at.arms[0]!)).toBeNull();
+    expect(crossingRule(beside.arms[0]!)).toBe('light');
+    expect(beside.crossingLight!.arm.node).toBe(at);
+  });
+
   it('of several nodes form one junction without stops inside', () => {
     // A road of two carriageways, 20 m apart, crossed by one street.
     const one = { oneway: true, lanes: 2, width: 7 };

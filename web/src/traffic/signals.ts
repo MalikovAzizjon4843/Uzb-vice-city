@@ -3,13 +3,18 @@ import { armsWithTraffic } from './roadGraph';
 
 /** Traffic lights. The state is a pure function of time, so nothing has to be stored or synchronised. */
 
-/** Lights closer than this belong to one junction and share a plan. */
-const JUNCTION_REACH = 45;
+/** Lights closer than this belong to one junction and share a plan... */
+const JUNCTION_REACH = 75;
+/** ...unless the junction would become larger than this. */
+const JUNCTION_SPAN = 130;
+/** Roads shorter than this between two nodes of a junction are inside it. */
+const INNER_ROAD = 45;
 /** How far a light on an approach may stand from the junction it controls. */
 const APPROACH_REACH = 40;
 
 const YELLOW = 3;
-const ALL_RED = 2.5;
+/** Between two phases, plus a second for every 25 m that cars need to clear. */
+const ALL_RED = 2;
 const RED_YELLOW = 1.2;
 const BLINK = 3;
 /** Seconds of green for the main road, the other road, and pedestrians where only one road passes. */
@@ -23,6 +28,8 @@ export interface SignalPlan {
   readonly z: number;
   /** 1 at a crossing where only pedestrians have the other phase. */
   readonly phases: 1 | 2;
+  /** Greatest distance between two of its lights, metres. */
+  readonly span: number;
 }
 
 export interface SignalApproach {
@@ -41,8 +48,9 @@ export interface LightState {
 }
 
 export function lightAt(plan: SignalPlan, phase: 0 | 1, time: number): LightState {
-  const first = GREEN[0] + YELLOW + ALL_RED;
-  const cycle = first + (plan.phases === 2 ? GREEN[1] + YELLOW + ALL_RED : WALK);
+  const clear = ALL_RED + Math.min(4, plan.span / 25);
+  const first = GREEN[0] + YELLOW + clear;
+  const cycle = first + (plan.phases === 2 ? GREEN[1] + YELLOW + clear : WALK);
   // Neighbouring junctions must not switch together.
   const offset = (Math.abs(plan.key) * 7.31) % cycle;
   const start = phase === 0 ? 0 : first;
@@ -67,7 +75,8 @@ export function findSignals(nodes: Iterable<GraphNode>): SignalApproach[] {
     group.set(seed, members);
     for (const m of members) {
       for (const other of lights) {
-        if (group.has(other) || Math.hypot(other.x - m.x, other.z - m.z) > JUNCTION_REACH) continue;
+        if (group.has(other) || distance(other, m) > JUNCTION_REACH) continue;
+        if (members.some((o) => distance(o, other) > JUNCTION_SPAN)) continue;
         members.push(other);
         group.set(other, members);
       }
@@ -85,11 +94,14 @@ export function findSignals(nodes: Iterable<GraphNode>): SignalApproach[] {
       x: members.reduce((sum, m) => sum + m.x, 0) / members.length,
       z: members.reduce((sum, m) => sum + m.z, 0) / members.length,
       phases: arms.some((a) => phaseOf(a) === 1) ? 2 : 1,
+      span: Math.max(...members.flatMap((a) => members.map((b) => distance(a, b)))),
     };
     for (const arm of arms) out.push({ arm, plan, phase: phaseOf(arm) });
   }
   return out;
 }
+
+const distance = (a: GraphNode, b: GraphNode): number => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Smaller is more important: the class first, then the width. */
 function rank({ road }: Edge): number {
@@ -103,7 +115,7 @@ function stoppedArms(node: GraphNode, group: ReadonlyMap<GraphNode, readonly Gra
     // Nobody stops in the middle of a junction made of several nodes.
     return arriving.filter((a) => {
       const other = a.atStart ? a.edge.end.node : a.edge.start.node;
-      return !(a.edge.length < JUNCTION_REACH && other !== node && group.get(other) === group.get(node));
+      return !(a.edge.length < INNER_ROAD && other !== node && group.get(other) === group.get(node));
     });
   }
   if (arms.length < 2) return arriving;

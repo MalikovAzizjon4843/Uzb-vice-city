@@ -25,6 +25,8 @@ const CONFLICT_DISTANCE = 2.2;
 /** Between a stop line and the crossing roadway, with and without a pedestrian crossing in between. */
 const SIGNAL_SETBACK = 4.6;
 const PLAIN_SETBACK = 1;
+/** The map often has a light and its crossing as two points this close to each other. */
+const CROSSING_REACH = 20;
 
 export type Turn = 'straight' | 'left' | 'right' | 'back';
 
@@ -61,6 +63,10 @@ export interface GraphNode {
   signal: boolean;
   /** Lights that cars see when they come along an arm. */
   approaches: ReadonlyMap<Arm, SignalApproach>;
+  /** The light of a marked crossing that stands a few metres away from it. */
+  crossingLight: SignalApproach | null;
+  /** People use such a crossing instead of walking over the road at the light itself. */
+  crossingNearby: boolean;
   moves: Movement[] | null;
 }
 
@@ -173,11 +179,22 @@ export class RoadGraph {
         next.size === node.approaches.size &&
         [...next].every(([arm, a]) => {
           const old = node.approaches.get(arm);
-          return old?.phase === a.phase && old.plan.key === a.plan.key && old.plan.phases === a.plan.phases;
+          return old?.phase === a.phase && old.plan.key === a.plan.key && old.plan.phases === a.plan.phases && old.plan.span === a.plan.span;
         });
       if (same) continue;
       node.approaches = next;
       touched.add(node);
+    }
+    for (const node of this.nodes.values()) {
+      node.crossingLight = null;
+      node.crossingNearby = false;
+    }
+    for (const approach of this.approaches) {
+      const { node } = approach.arm;
+      const crossing = node.crossing ? null : crossingNear(node);
+      if (!crossing) continue;
+      node.crossingNearby = true;
+      crossing.crossingLight = approach;
     }
   }
 
@@ -225,11 +242,35 @@ export class RoadGraph {
     const key = id === NO_NODE ? this.#nextLooseNode-- : id;
     let node = this.nodes.get(key);
     if (!node) {
-      node = { id: key, x, z, arms: [], crossing: false, signal: false, approaches: new Map(), moves: null };
+      node = { id: key, x, z, arms: [], crossing: false, signal: false, approaches: new Map(), crossingLight: null, crossingNearby: false, moves: null };
       this.nodes.set(key, node);
     }
     return node;
   }
+}
+
+/** The closest marked crossing along the road, not beyond a junction. */
+function crossingNear(node: GraphNode): GraphNode | null {
+  const arms = armsWithTraffic(node);
+  if (arms.length > 2) return null;
+  let best: GraphNode | null = null;
+  let distance = CROSSING_REACH;
+  for (const first of arms) {
+    let arm = first;
+    for (let walked = arm.edge.length; walked < distance; walked += arm.edge.length) {
+      const far = arm.atStart ? arm.edge.end : arm.edge.start;
+      if (far.node.crossing && far.node.approaches.size === 0) {
+        best = far.node;
+        distance = walked;
+        break;
+      }
+      const next = armsWithTraffic(far.node);
+      const onward = next.find((a) => a !== far);
+      if (next.length !== 2 || !onward) break;
+      arm = onward;
+    }
+  }
+  return best;
 }
 
 function makeArm(node: GraphNode, edge: Pick<Edge, 'points'>, atStart: boolean): Arm {

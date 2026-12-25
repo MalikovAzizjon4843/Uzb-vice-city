@@ -94,11 +94,10 @@ export function crosswalkOf(arm: Arm): Crosswalk | null {
 /** `free` needs no waiting, `gap` waits for a gap between cars, `light` waits for red. Null: not here. */
 export function crossingRule(arm: Arm): 'free' | 'gap' | 'light' | null {
   if (isFootway(arm.edge)) return 'free';
-  if (arm.node.approaches.has(arm)) return 'light';
-  if (arm.node.approaches.size > 0) {
-    // The far side of the same crossing: a road that only leaves the junction, or goes on behind the light.
-    return 'light';
-  }
+  if (arm.node.crossingNearby) return null;
+  if (arm.node.crossingLight) return 'light';
+  // Also on the far side: a road that only leaves the junction, or goes on behind the light.
+  if (arm.node.approaches.size > 0) return 'light';
   if (arm.node.crossing) return 'gap';
   return arm.edge.road.width <= FREE_CROSSING_WIDTH ? 'gap' : null;
 }

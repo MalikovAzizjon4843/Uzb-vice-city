@@ -186,7 +186,7 @@ export class SignalView {
 
   /** The world module already paints crossings that the map has. */
   #paintZebra(arm: Arm, walk: Crosswalk | null, paint: (x: number, z: number, heading: number, width: number, length: number) => void): void {
-    if (!walk || arm.node.crossing) return;
+    if (!walk || arm.node.crossing || arm.node.crossingNearby) return;
     const dx = walk.bx - walk.ax, dz = walk.bz - walk.az;
     const length = Math.hypot(dx, dz);
     const heading = headingOf(arm.dx, arm.dz);

@@ -102,5 +102,5 @@ sandbox by day and night: 60 to 71 draw calls, about 230 000 triangles.
 
 Not checked yet:
 
-- On real city blocks.
 - FPS on the owner's computer, phones, Safari and Firefox.
+- On real blocks only four junctions were looked at, by day and night. The simulation runs on the whole city.

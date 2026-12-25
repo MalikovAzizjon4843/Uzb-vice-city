@@ -183,7 +183,7 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
   roads from motorway to residential and living streets that are wide enough, not service roads.
 - Cars follow lanes and reserve their way through a junction. A way is free when no crossing way is reserved,
   the light allows it, nobody with priority is close, and there is room behind the junction.
-- Signals of the map within 45 m of each other are one junction with one plan. A light is a pure function of
+- Signals of the map within 75 m of each other are one junction with one plan. A light is a pure function of
   time and the smallest node id of the junction, so every player can compute the same one.
 - A traffic car is kinematic until something is about to hit it. Then it becomes a dynamic body, and when it has
   come to rest upright it drives back to its lane.
