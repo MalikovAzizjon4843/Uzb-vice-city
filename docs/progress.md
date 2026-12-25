@@ -45,6 +45,9 @@ Checked by simulation in `sandbox` (crashes up to 200 km/h, walls, grass, night)
 30 minutes and 27 km along the streets without traffic, and 400 returns to the road from random places.
 Nothing solid stands on the streets it drove. The other cars were not moving in this test.
 
+Five cars for the garage in `web/src/vehicle/cars.ts`. Their top speed and 0-100 km/h are measured by a test. Only
+Lochin was driven along the real streets.
+
 Not checked yet:
 
 - On a real phone, in Safari and Firefox, and FPS on the owner's computer.

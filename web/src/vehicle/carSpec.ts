@@ -7,7 +7,7 @@ export interface CarSpec {
   readonly centerOfMassY: number;
   /** Principal moments of inertia about the vehicle axes, kg m². */
   readonly inertia: { readonly x: number; readonly y: number; readonly z: number };
-  readonly body: { readonly halfWidth: number; readonly halfLength: number };
+  readonly body: BodyShape;
 
   readonly wheelRadius: number;
   /** Distance from the middle to a wheel, sideways. */
@@ -24,12 +24,33 @@ export interface CarSpec {
   readonly frontDrive: number;
   /** Tyre friction on dry asphalt. */
   readonly grip: number;
+  /**
+   * How much of the usual loss of grip and extra drag this car feels off asphalt: 1 for a road car,
+   * less for an off-roader.
+   */
+  readonly roughness: number;
   /** Largest front wheel angle, at walking speed. */
   readonly maxSteer: number;
   /** Air drag in N per (m/s)². */
   readonly airDrag: number;
 
   readonly engine: EngineSpec;
+}
+
+/** Used by the colliders and by the model. Heights from the road, lengths forward from the middle of the car. */
+export interface BodyShape {
+  readonly halfWidth: number;
+  readonly halfLength: number;
+  readonly floor: number;
+  /** Height of the front edge of the bonnet. */
+  readonly nose: number;
+  /** Lower edge of the windows. */
+  readonly shoulder: number;
+  readonly roof: number;
+  /** The side view of the cabin: windscreen foot and top, then rear window top and foot. */
+  readonly cabin: readonly [frontFoot: number, frontTop: number, rearTop: number, rearFoot: number];
+  readonly extra: 'none' | 'rails' | 'spoiler';
+  readonly paint: number;
 }
 
 export interface EngineSpec {
@@ -44,38 +65,3 @@ export interface EngineSpec {
   /** Seconds without power during a gear change. */
   readonly shiftTime: number;
 }
-
-/** A mid-size saloon, the first car of every player. */
-export const STARTER_CAR: CarSpec = {
-  mass: 1250,
-  centerOfMassY: 0.45,
-  inertia: { x: 2080, y: 2260, z: 520 },
-  body: { halfWidth: 0.9, halfLength: 2.15 },
-  wheelRadius: 0.33,
-  halfTrack: 0.78,
-  halfWheelbase: 1.3,
-  suspensionRest: 0.3,
-  suspensionStiffness: 35,
-  suspensionDamping: 4,
-  frontDrive: 0.4,
-  grip: 1.15,
-  maxSteer: 0.6,
-  airDrag: 0.48,
-  engine: {
-    torque: [
-      [800, 130],
-      [2000, 190],
-      [3500, 225],
-      [4800, 220],
-      [6000, 185],
-      [6800, 120],
-    ],
-    idleRpm: 850,
-    shiftUpRpm: 6000,
-    redlineRpm: 6800,
-    gears: [3.5, 2.1, 1.45, 1.1, 0.88, 0.74],
-    reverseGear: 3.3,
-    finalDrive: 3.9,
-    shiftTime: 0.18,
-  },
-};

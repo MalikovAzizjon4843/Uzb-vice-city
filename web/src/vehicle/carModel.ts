@@ -19,7 +19,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CarSpec } from './carSpec';
+import type { BodyShape, CarSpec } from './carSpec';
 import { WHEEL_COUNT } from './carPhysics';
 
 /** What the model shows in one frame. Wheels are in the order of CarPhysics.wheels. */
@@ -38,11 +38,7 @@ export interface CarModel {
   dispose(): void;
 }
 
-const PAINT = 0xc2410c;
-const SHOULDER_Y = 0.88;
-const ROOF_Y = 1.4;
-
-/** A made-up saloon built from code. Six draw calls. */
+/** A made-up car built from code. Six draw calls. */
 export function createCarModel(spec: CarSpec): CarModel {
   const root = new Group();
   const body = new Group();
@@ -57,29 +53,40 @@ export function createCarModel(spec: CarSpec): CarModel {
     return mesh;
   };
 
-  const w = spec.body.halfWidth;
-  const paint = new MeshStandardMaterial({ color: PAINT, roughness: 0.38, metalness: 0.15 });
+  const shape = spec.body;
+  const { halfWidth: w, halfLength: l, floor, nose, shoulder, roof, cabin: outline } = shape;
+  const paint = new MeshStandardMaterial({ color: shape.paint, roughness: 0.38, metalness: 0.15 });
   const trim = new MeshStandardMaterial({ color: 0x15181d, roughness: 0.8 });
   const glass = new MeshStandardMaterial({ color: 0x1c2a38, roughness: 0.12, metalness: 0.3 });
   const lamp = new MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.3, emissive: 0xfff3d6 });
   const tail = new MeshStandardMaterial({ color: 0x7f1010, roughness: 0.4, emissive: 0xff1a1a });
 
-  add(merge([lowerBody(spec), cabin(w)]), paint);
-  add(windows(w), glass).castShadow = false;
-  add(
-    merge([
-      // Floor, bumpers, grille, mirrors.
-      box(w * 1.5, 0.16, 3.9, 0, 0.3, 0),
-      box(w * 1.7, 0.16, 0.1, 0, 0.36, -2.15),
-      box(w * 1.7, 0.16, 0.1, 0, 0.36, 2.15),
-      box(0.8, 0.14, 0.05, 0, 0.58, -2.155),
-      box(0.2, 0.13, 0.1, -w - 0.06, 0.98, -0.62),
-      box(0.2, 0.13, 0.1, w + 0.06, 0.98, -0.62),
-    ]),
-    trim,
-  );
-  add(merge([box(0.4, 0.13, 0.08, -0.62, 0.62, -2.13), box(0.4, 0.13, 0.08, 0.62, 0.62, -2.13)]), lamp);
-  add(merge([box(0.36, 0.14, 0.08, -0.66, 0.72, 2.13), box(0.36, 0.14, 0.08, 0.66, 0.72, 2.13)]), tail);
+  const paintedParts = [lowerBody(spec), cabin(shape)];
+  if (shape.extra === 'spoiler') paintedParts.push(box(w * 1.7, 0.05, 0.28, 0, shoulder + 0.2, l - 0.2));
+  add(merge(paintedParts), paint);
+  add(windows(shape), glass).castShadow = false;
+
+  const trimParts = [
+    // Floor, bumpers, grille, mirrors.
+    box(w * 1.5, 0.16, l * 2 - 0.4, 0, floor + 0.05, 0),
+    box(w * 1.7, 0.16, 0.1, 0, floor + 0.11, -l),
+    box(w * 1.7, 0.16, 0.1, 0, floor + 0.11, l),
+    box(w * 0.9, 0.14, 0.05, 0, nose - 0.08, -l - 0.005),
+    box(0.2, 0.13, 0.1, -w - 0.06, shoulder + 0.1, 0.3 - outline[0]),
+    box(0.2, 0.13, 0.1, w + 0.06, shoulder + 0.1, 0.3 - outline[0]),
+  ];
+  for (const side of [-1, 1]) {
+    if (shape.extra === 'rails') {
+      const length = outline[1] - outline[2];
+      trimParts.push(box(0.05, 0.06, length, side * (w - 0.3), roof + 0.04, -(outline[1] + outline[2]) / 2));
+    }
+    if (shape.extra === 'spoiler') trimParts.push(box(0.06, 0.2, 0.12, side * w * 0.6, shoulder + 0.09, l - 0.2));
+  }
+  add(merge(trimParts), trim);
+  const pair = (width: number, y: number, z: number): BufferGeometry =>
+    merge([-1, 1].map((side) => box(width, 0.13, 0.08, side * (w - width / 2 - 0.07), y, z)));
+  add(pair(w * 0.44, nose - 0.04, -l + 0.02), lamp);
+  add(pair(w * 0.4, shoulder - 0.16, l - 0.02), tail);
 
   const wheelGeometry = wheel(spec.wheelRadius);
   const wheelMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
@@ -92,7 +99,7 @@ export function createCarModel(spec: CarSpec): CarModel {
 
   // Stays in the scene at zero by day: adding a light recompiles every shader and drops frames.
   const beam = new SpotLight(0xfff1d0, 0, 90, 0.55, 0.8, 1.2);
-  beam.position.set(0, 0.7, -2.1);
+  beam.position.set(0, nose + 0.04, -l + 0.05);
   beam.target.position.set(0, 0, -24);
   root.add(beam, beam.target);
 
@@ -163,46 +170,62 @@ function extrudeSide(shape: Shape, halfWidth: number, bevel: number): BufferGeom
 }
 
 function lowerBody(spec: CarSpec): BufferGeometry {
-  const arch = spec.wheelRadius + 0.09;
+  const { halfLength, halfWidth, floor, nose, shoulder, cabin: outline } = spec.body;
+  const radius = spec.wheelRadius;
+  const arch = radius + 0.09;
   const axle = spec.halfWheelbase;
+  const end = halfLength - 0.09;
   const s = new Shape();
-  s.moveTo(-2.06, 0.34);
-  s.lineTo(-axle - arch, 0.3);
-  s.absarc(-axle, spec.wheelRadius, arch, Math.PI, 0, true);
-  s.lineTo(axle - arch, 0.26);
-  s.absarc(axle, spec.wheelRadius, arch, Math.PI, 0, true);
-  s.lineTo(2.04, 0.3);
-  s.quadraticCurveTo(2.14, 0.5, 2.06, 0.66);
-  s.quadraticCurveTo(1.7, 0.8, 0.95, SHOULDER_Y - 0.03);
-  s.lineTo(-1.6, SHOULDER_Y);
-  s.lineTo(-2.06, 0.86);
-  s.quadraticCurveTo(-2.14, 0.6, -2.06, 0.34);
-  return extrudeSide(s, spec.body.halfWidth, 0.05);
+  s.moveTo(-end, floor + 0.09);
+  s.lineTo(-axle - arch, floor + 0.05);
+  s.lineTo(-axle - arch, radius);
+  s.absarc(-axle, radius, arch, Math.PI, 0, true);
+  s.lineTo(-axle + arch, floor + 0.01);
+  s.lineTo(axle - arch, floor + 0.01);
+  s.lineTo(axle - arch, radius);
+  s.absarc(axle, radius, arch, Math.PI, 0, true);
+  s.lineTo(axle + arch, floor + 0.05);
+  s.lineTo(end - 0.02, floor + 0.05);
+  s.quadraticCurveTo(end + 0.08, (floor + nose) / 2, end, nose);
+  s.quadraticCurveTo((end + outline[0]) / 2 + 0.2, shoulder - 0.08, outline[0] + 0.03, shoulder - 0.03);
+  s.lineTo(outline[3] + 0.02, shoulder);
+  s.lineTo(-end, shoulder - 0.02);
+  s.quadraticCurveTo(-end - 0.08, (floor + shoulder) / 2, -end, floor + 0.09);
+  return extrudeSide(s, halfWidth, 0.05);
 }
 
 /** Half the width of the cabin at a height: it leans in towards the roof. */
-function cabinHalfWidth(w: number, y: number): number {
-  const t = Math.max(0, (y - SHOULDER_Y) / (ROOF_Y - SHOULDER_Y));
-  return w - 0.06 - t * 0.17;
+function cabinHalfWidth({ halfWidth, shoulder, roof }: BodyShape, y: number): number {
+  return halfWidth - 0.06 - Math.max(0, (y - shoulder) / (roof - shoulder)) * 0.17;
 }
 
-function cabin(w: number): BufferGeometry {
+function cabin(shape: BodyShape): BufferGeometry {
+  const { shoulder, roof, cabin: [frontFoot, frontTop, rearTop, rearFoot] } = shape;
   const s = new Shape();
-  s.moveTo(0.98, SHOULDER_Y - 0.1);
-  s.lineTo(0.92, SHOULDER_Y);
-  s.lineTo(0.2, ROOF_Y - 0.03);
-  s.quadraticCurveTo(-0.35, ROOF_Y + 0.04, -0.95, ROOF_Y - 0.03);
-  s.lineTo(-1.62, SHOULDER_Y);
-  s.lineTo(-1.66, SHOULDER_Y - 0.1);
+  s.moveTo(frontFoot + 0.06, shoulder - 0.1);
+  s.lineTo(frontFoot, shoulder);
+  s.lineTo(frontTop, roof - 0.03);
+  s.quadraticCurveTo((frontTop + rearTop) / 2, roof + 0.04, rearTop, roof - 0.03);
+  s.lineTo(rearFoot, shoulder);
+  s.lineTo(rearFoot - 0.04, shoulder - 0.1);
   const g = extrudeSide(s, 1, 0);
   const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) p.setX(i, Math.sign(p.getX(i)) * cabinHalfWidth(w, p.getY(i)));
+  for (let i = 0; i < p.count; i++) p.setX(i, Math.sign(p.getX(i)) * cabinHalfWidth(shape, p.getY(i)));
   g.computeVertexNormals();
   return g;
 }
 
-function windows(w: number): BufferGeometry {
+function windows(shape: BodyShape): BufferGeometry {
+  const { shoulder, roof, cabin: [frontFoot, frontTop, rearTop, rearFoot] } = shape;
   const gap = 0.012;
+  const low = shoulder + 0.05;
+  const high = roof - 0.08;
+  /** Where the windscreen and the rear window are at a height. */
+  const along = (foot: number, top: number, y: number): number =>
+    foot + ((top - foot) * (y - shoulder)) / (roof - 0.03 - shoulder);
+  const frontAt = (y: number): number => along(frontFoot, frontTop, y);
+  const rearAt = (y: number): number => along(rearFoot, rearTop, y);
+
   const side = (outline: [number, number][], sign: number): BufferGeometry => {
     const s = new Shape();
     outline.forEach(([x, y], i) => (i === 0 ? s.moveTo(x, y) : s.lineTo(x, y)));
@@ -211,36 +234,37 @@ function windows(w: number): BufferGeometry {
     for (let i = 0; i < p.count; i++) {
       const forward = p.getX(i);
       const y = p.getY(i);
-      p.setXYZ(i, sign * (cabinHalfWidth(w, y) + gap), y, -forward);
+      p.setXYZ(i, sign * (cabinHalfWidth(shape, y) + gap), y, -forward);
     }
     if (sign < 0) flip(g);
     g.computeVertexNormals();
     return g;
   };
+  const pillar = (frontTop + rearTop) / 2 - 0.04;
   const front: [number, number][] = [
-    [-0.38, 0.93],
-    [0.74, 0.93],
-    [0.19, 1.32],
-    [-0.38, 1.33],
+    [pillar + 0.04, low],
+    [frontAt(low) - 0.11, low],
+    [frontAt(high) - 0.09, high],
+    [pillar + 0.04, high],
   ];
   const rear: [number, number][] = [
-    [-1.42, 0.93],
-    [-0.46, 0.93],
-    [-0.46, 1.33],
-    [-0.92, 1.32],
+    [rearAt(low) + 0.12, low],
+    [pillar - 0.04, low],
+    [pillar - 0.04, high],
+    [rearAt(high) + 0.09, high],
   ];
   // Between two points of the cabin outline, across the whole width.
-  const across = (x0: number, y0: number, x1: number, y1: number): BufferGeometry => {
-    const a = cabinHalfWidth(w, y0) - 0.07;
-    const b = cabinHalfWidth(w, y1) - 0.05;
+  const across = (x0: number, x1: number): BufferGeometry => {
+    const a = cabinHalfWidth(shape, low) - 0.07;
+    const b = cabinHalfWidth(shape, high) - 0.05;
     const facing = Math.sign(x0 - x1);
     const lift = facing * gap;
     const g = new BufferGeometry();
     const v = [
-      [-a, y0 + gap, -x0 - lift],
-      [a, y0 + gap, -x0 - lift],
-      [b, y1 + gap, -x1 - lift],
-      [-b, y1 + gap, -x1 - lift],
+      [-a, low + gap, -x0 - lift],
+      [a, low + gap, -x0 - lift],
+      [b, high + gap, -x1 - lift],
+      [-b, high + gap, -x1 - lift],
     ] as const;
     g.setAttribute('position', new Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => v[i]!), 3));
     if (facing > 0) flip(g);
@@ -252,8 +276,8 @@ function windows(w: number): BufferGeometry {
     side(rear, 1),
     side(front, -1),
     side(rear, -1),
-    across(0.86, 0.93, 0.27, 1.32),
-    across(-1.56, 0.93, -1.02, 1.32),
+    across(frontAt(low), frontAt(high)),
+    across(rearAt(low), rearAt(high)),
   ]);
 }
 

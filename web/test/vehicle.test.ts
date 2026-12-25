@@ -5,7 +5,9 @@ import type { DriveInput, Rapier } from '../src/contracts';
 import { FIXED_DT, Surface } from '../src/contracts';
 import { createPhysicsWorld, loadRapier } from '../src/core/physics';
 import { CarPhysics } from '../src/vehicle/carPhysics';
-import { STARTER_CAR } from '../src/vehicle/carSpec';
+import { CARS, enginePowerKw, findCar } from '../src/vehicle/cars';
+
+const STARTER_CAR = CARS[0].spec;
 
 const KMH = 3.6;
 const input = (part: Partial<DriveInput> = {}): DriveInput => ({
@@ -190,5 +192,55 @@ describe('CarPhysics', () => {
       return [x, y, z];
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe.each(CARS)('$name', ({ spec, topSpeedKmh, zeroToHundred }) => {
+  it('drives as the garage says, stays on its wheels and below the speed the server accepts', async () => {
+    const rapier = await loadRapier();
+    const world = createPhysicsWorld(rapier, { minX: -8192, minZ: -8192, maxX: 8192, maxZ: 8192 });
+    const car = new CarPhysics(rapier, world, spec, () => Surface.Asphalt);
+    let time = 0;
+    let upright = 1;
+    const run = (seconds: number, controls: Partial<DriveInput>, until = (): boolean => false): void => {
+      const sampled = input(controls);
+      for (const end = time + seconds; time < end && !until(); time += FIXED_DT) {
+        car.step(FIXED_DT, sampled);
+        world.step();
+        car.afterStep();
+        upright = Math.min(upright, car.uprightness);
+      }
+    };
+
+    car.reset(0, 8000, 0);
+    run(2, {});
+    expect(Math.abs(car.body.translation().y)).toBeLessThan(0.02);
+    expect(car.wheelsOnGround).toBe(4);
+
+    time = 0;
+    run(30, { throttle: 1 }, () => car.speed * KMH >= 100);
+    expect(Math.abs(time - zeroToHundred)).toBeLessThan(0.1);
+    run(90, { throttle: 1 });
+    expect(Math.abs(car.speed * KMH - topSpeedKmh)).toBeLessThan(2);
+    expect(car.speed).toBeLessThan(69);
+
+    for (const kmh of [50, 100, 150]) {
+      car.reset(0, 0, 0);
+      run(40, { throttle: 1 }, () => car.speed * KMH >= kmh);
+      run(1.5, { throttle: 0.5, steer: 1 });
+      run(1.5, { throttle: 0.5, steer: -1 });
+      expect(Math.abs(car.speed)).toBeGreaterThan(3);
+    }
+    expect(upright).toBeGreaterThan(0.9);
+    world.free();
+  });
+});
+
+describe('cars', () => {
+  it('has unique ids and falls back to the free car', () => {
+    expect(new Set(CARS.map((c) => c.id)).size).toBe(CARS.length);
+    expect(findCar('no-such-car').id).toBe('lochin');
+    expect(findCar(undefined)).toBe(CARS[0]);
+    expect(enginePowerKw(STARTER_CAR)).toBeGreaterThan(100);
   });
 });

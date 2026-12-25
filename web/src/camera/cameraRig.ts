@@ -7,8 +7,6 @@ import type { VehicleState } from '../contracts/vehicle';
 const PIVOT_Y = 1.25;
 const CHASE = { distance: 5.6, distancePerSpeed: 0.035, pitch: 0.2, yawRate: 5 };
 const ORBIT = { distance: 7.5, min: 4, max: 25, minPitch: 0.03, maxPitch: 1.35 };
-/** In front of the windscreen, so the bonnet is in view and the glass is not. */
-const HOOD = new Vector3(0, 1.17, -0.85);
 /** Extra field of view at SPEED_FOV_AT and above. It is what makes speed feel fast. */
 const SPEED_FOV = 14;
 const SPEED_FOV_AT = 50;
@@ -83,11 +81,11 @@ export class CameraRig {
   }
 
   #place(dt: number): void {
-    const { position, quaternion, speed } = this.#target;
+    const { position, quaternion, speed, bonnetView } = this.#target;
     this.#setFov(this.#baseFov + SPEED_FOV * smooth(Math.abs(speed) / SPEED_FOV_AT));
 
     if (this.#mode === 'hood') {
-      this.#camera.position.copy(HOOD).applyQuaternion(quaternion).add(position);
+      this.#camera.position.copy(bonnetView).applyQuaternion(quaternion).add(position);
       this.#camera.quaternion.copy(quaternion);
       return;
     }

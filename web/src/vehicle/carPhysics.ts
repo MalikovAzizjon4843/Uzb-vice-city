@@ -41,9 +41,6 @@ const DOWNFORCE = 0.9;
 /** Fastest front wheel movement, rad/s. */
 const STEER_RATE = 2.4;
 
-/** Middle of the lower body above the road. */
-const LOWER_BOX_Y = 0.57;
-
 export const WHEEL_COUNT = 4;
 
 export interface Wheel {
@@ -82,6 +79,8 @@ export class CarPhysics {
   #nextSurface = 0;
 
   readonly #probe: Cuboid;
+  /** Middle of the lower body above the road. */
+  readonly #middleY: number;
   readonly #probeRotation = new Quaternion();
   readonly #rotation = new Quaternion();
   readonly #velocity = new Vector3();
@@ -104,7 +103,7 @@ export class CarPhysics {
         .setAdditionalMassProperties(spec.mass, { x: 0, y: spec.centerOfMassY, z: 0 }, spec.inertia, IDENTITY),
     );
     // Mass comes from the spec alone. Low friction lets the car slide along walls instead of sticking.
-    const { halfWidth, halfLength } = spec.body;
+    const { halfWidth, halfLength, floor, shoulder, roof, cabin } = spec.body;
     const addBox = (hx: number, hy: number, hz: number, y: number, z: number): void => {
       world.createCollider(
         rapier.ColliderDesc.roundCuboid(hx - 0.08, hy - 0.08, hz - 0.08, 0.08)
@@ -116,9 +115,14 @@ export class CarPhysics {
         this.body,
       );
     };
-    addBox(halfWidth, 0.32, halfLength, LOWER_BOX_Y, 0);
-    this.#probe = new rapier.Cuboid(halfWidth + 0.1, 0.3, halfLength + 0.1);
-    addBox(halfWidth * 0.8, 0.27, halfLength * 0.4, 1.13, 0.35);
+    const lowerHalf = (shoulder - floor) / 2;
+    this.#middleY = floor + lowerHalf;
+    addBox(halfWidth, lowerHalf, halfLength, this.#middleY, 0);
+    this.#probe = new rapier.Cuboid(halfWidth + 0.1, lowerHalf, halfLength + 0.1);
+    // The cabin without the slope of its windows.
+    const front = (cabin[0] + cabin[1]) / 2;
+    const rear = (cabin[2] + cabin[3]) / 2;
+    addBox(halfWidth * 0.8, (roof - shoulder) / 2, (front - rear) / 2, (roof + shoulder) / 2, -(front + rear) / 2);
 
     // The springs carry the car with the origin exactly on the road.
     const sag = G / (WHEEL_COUNT * spec.suspensionStiffness);
@@ -173,7 +177,7 @@ export class CarPhysics {
     const { x: qx, y: qy, z: qz, w: qw } = this.#probeRotation.setFromAxisAngle(UP, headingToYaw(heading));
     let free = true;
     this.#world.intersectionsWithShape(
-      { x, y: LOWER_BOX_Y, z },
+      { x, y: this.#middleY, z },
       { x: qx, y: qy, z: qz, w: qw },
       this.#probe,
       () => (free = false),
@@ -214,7 +218,7 @@ export class CarPhysics {
     this.wheels.forEach((w, i) => {
       const surface = this.#surfaces[i]!;
       const locked = input.handbrake && !w.front;
-      const grip = spec.grip * this.weatherGrip * SURFACE_GRIP[surface] * (locked ? HANDBRAKE_GRIP : 1);
+      const grip = spec.grip * this.weatherGrip * this.#surfaceGrip(surface) * (locked ? HANDBRAKE_GRIP : 1);
       const load = c.wheelIsInContact(i) ? (c.wheelSuspensionForce(i) ?? 0) : 0;
       const available = grip * load * TRACTION_LIMIT;
       const share = (w.front ? spec.frontDrive : 1 - spec.frontDrive) / 2;
@@ -225,7 +229,7 @@ export class CarPhysics {
       c.setWheelEngineForce(i, driving && !locked ? clamp(engine * share, -available, available) : 0);
       // The brake is an impulse per step, not a force.
       c.setWheelBrake(i, locked ? grip * load * dt : pedals.brake * available * dt);
-      resistance += SURFACE_DRAG[surface] * load;
+      resistance += this.#surfaceDrag(surface) * load;
     });
     c.updateVehicle(dt, undefined, collisionGroups(CollisionGroup.Vehicle, CollisionGroup.Ground));
 
@@ -260,6 +264,15 @@ export class CarPhysics {
     this.speed = this.#velocity.dot(this.#forward);
   }
 
+  #surfaceGrip(surface: Surface): number {
+    return 1 - (1 - SURFACE_GRIP[surface]) * this.#spec.roughness;
+  }
+
+  #surfaceDrag(surface: Surface): number {
+    const asphalt = SURFACE_DRAG[Surface.Asphalt];
+    return asphalt + (SURFACE_DRAG[surface] - asphalt) * this.#spec.roughness;
+  }
+
   #sampleSurface(i: number, x: number, z: number): void {
     this.#surfaces[i] = this.#surfaceAt(x, z);
   }
@@ -269,7 +282,7 @@ export class CarPhysics {
     const { halfWheelbase, maxSteer, grip } = this.#spec;
     const v2 = this.speed * this.speed;
     if (v2 < 1) return maxSteer;
-    const surface = (SURFACE_GRIP[this.#surfaces[0]!] + SURFACE_GRIP[this.#surfaces[1]!]) / 2;
+    const surface = (this.#surfaceGrip(this.#surfaces[0]!) + this.#surfaceGrip(this.#surfaces[1]!)) / 2;
     const hold = Math.atan((halfWheelbase * 2 * grip * this.weatherGrip * surface * G) / v2);
     const slide = Math.atan2(lateral, Math.abs(this.speed));
     const catching = this.speed > 0 && steer * slide > 0 ? Math.abs(slide) : 0;

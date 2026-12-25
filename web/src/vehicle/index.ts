@@ -2,9 +2,11 @@ import { Quaternion, Vector3 } from 'three';
 import { headingOf } from '../contracts/geo';
 import type { CreateVehicle, DriveInputSource } from '../contracts/vehicle';
 import type { Surface } from '../contracts/world';
+import type { CarModel } from './carModel';
 import { createCarModel } from './carModel';
 import { CarPhysics } from './carPhysics';
-import { STARTER_CAR } from './carSpec';
+import type { Car } from './cars';
+import { findCar } from './cars';
 import { createPlayerInput } from './input/playerInput';
 import { clamp } from './math';
 import type { Placement } from './roadReturn';
@@ -20,11 +22,14 @@ const LIGHTS_VISIBILITY = 600;
 /** Body lean per m/s² of sideways acceleration, radians. */
 const LEAN = 0.006;
 
-export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
-  const spec = STARTER_CAR;
-  const car = new CarPhysics(ctx.rapier, ctx.physics, spec, (x, z): Surface => world.surfaceAt(x, z));
-  const model = createCarModel(spec);
-  ctx.scene.add(model.root);
+export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId }) => {
+  const build = ({ spec }: Car): { car: CarPhysics; model: CarModel } => {
+    const model = createCarModel(spec);
+    ctx.scene.add(model.root);
+    return { car: new CarPhysics(ctx.rapier, ctx.physics, spec, (x, z): Surface => world.surfaceAt(x, z)), model };
+  };
+  let chosen = findCar(carId);
+  let { car, model } = build(chosen);
 
   const state = {
     position: new Vector3(),
@@ -37,6 +42,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
     steerAngle: 0,
     wheelsOnGround: 0,
     resets: 0,
+    bonnetView: bonnetView(chosen, new Vector3()),
   };
   const pose = {
     steerAngle: 0,
@@ -97,9 +103,9 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
   };
   reset(spawn);
 
+  const isFree = (at: Placement): boolean => car.isFree(at.x, at.z, at.heading);
   const returnToRoad = (): void => {
     const { x, z } = current.position;
-    const isFree = (at: Placement): boolean => car.isFree(at.x, at.z, at.heading);
     reset(findReturn((...at) => world.nearestRoad(...at), x, z, state.heading, ROAD_SEARCH, isFree) ?? start);
   };
 
@@ -109,6 +115,20 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
   return {
     state,
     reset,
+    setCar(id) {
+      const next = findCar(id);
+      if (next === chosen) return;
+      const here = { x: current.position.x, z: current.position.z, heading: state.heading };
+      model.dispose();
+      car.dispose();
+      chosen = next;
+      ({ car, model } = build(next));
+      bonnetView(next, state.bonnetView);
+      pose.wheels = car.wheels.map(({ x, y, z }) => ({ x, y, z, spin: 0 }));
+      // A longer car may not fit where the shorter one stood.
+      if (isFree(here)) reset(here);
+      else returnToRoad();
+    },
     setInput(source) {
       // The player's keys and buttons must not touch a car that something else drives.
       if (source !== player) player.dispose();
@@ -145,6 +165,11 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
     },
   };
 };
+
+/** In front of the windscreen, so the bonnet is in view and the glass is not. */
+function bonnetView({ spec: { body } }: Car, out: Vector3): Vector3 {
+  return out.set(0, body.shoulder + 0.29, 0.07 - body.cabin[0]);
+}
 
 /** What is interpolated between two simulation steps. */
 interface Snapshot {
