@@ -48,6 +48,16 @@ function expectConsistentWinding(mesh: MeshData): void {
   expect(wrong).toBe(0);
 }
 
+function covers({ position: p, index }: MeshData, x: number, z: number): boolean {
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
+    const side = (u: number, v: number): number =>
+      (p[v]! - p[u]!) * (z - p[u + 2]!) - (p[v + 2]! - p[u + 2]!) * (x - p[u]!);
+    if (side(a, b) <= 1e-3 && side(b, c) <= 1e-3 && side(c, a) <= 1e-3) return true;
+  }
+  return false;
+}
+
 describe('polygons', () => {
   it('triangulates around holes, facing up', () => {
     const rings = [rect(0, 0, 10, 10), orientRing(rect(2, 2, 8, 8), 'hole')];
@@ -88,6 +98,27 @@ describe('block building', () => {
     const { cells } = buildBlock(block({ buildings: [shed] }));
     expect(cells[0]!.near).not.toBeNull();
     expect(cells[0]!.far).toBeNull();
+  });
+
+  it.each([
+    ['a hairpin of short segments', [100, 100, 130, 100, 131.5, 100.6, 132.4, 101.8, 132.5, 103.2, 131.6, 104.4, 130, 105, 100, 105]],
+    ['a zigzag', [100, 100, 101, 101, 102, 100, 103, 101.5, 104, 100, 140, 100]],
+    ['a turn right back', [100, 100, 130, 100, 101, 100]],
+    ['short segments at the block border', [440, 300, 508, 301, 509.5, 302.5, 510.2, 304, 512, 304.4]],
+    ['a right angle', [100, 100, 160, 100, 160, 160]],
+  ])('does not fold the road over itself in %s', (_name, points) => {
+    for (const width of [3, 12, 24]) {
+      const { ground, asphalt } = buildBlock(block({ roads: [road(points, { width })] }));
+      expectConsistentWinding(ground!);
+      expectConsistentWinding(asphalt!);
+      // No gaps either: the middle of the road and points near both edges are covered at every bend.
+      for (let i = 2; i + 2 < points.length; i += 2) {
+        for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const reach = width * 0.4;
+          expect(covers(asphalt!, points[i]! + dx * reach, points[i + 1]! + dz * reach)).toBe(true);
+        }
+      }
+    }
   });
 
   it('stops markings at an equal junction and runs them through a yard entrance', () => {

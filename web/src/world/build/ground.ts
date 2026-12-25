@@ -136,7 +136,11 @@ function onBorder(x: number, z: number): boolean {
   return x <= 0 || z <= 0 || x >= BLOCK_SIZE || z >= BLOCK_SIZE;
 }
 
-/** A road surface with mitred corners and round ends. Ends on the block border stay straight. */
+/**
+ * A road surface with round ends. Ends on the block border stay straight. Gentle bends are mitred. In a
+ * bend too tight for that the inner edge would run backwards, so there each segment is a plain rectangle
+ * and a disc under them fills the gap.
+ */
 function addRibbon(
   out: MeshWriter, road: Road, half: number, color: Rgb, code = 0, trims: readonly [number, number] = [0, 0],
 ): void {
@@ -149,12 +153,28 @@ function addRibbon(
   const { points, along, total } = splitAt(line, trims);
   const n = points.length / 2;
   const marked = (from: number): boolean => from >= trims[0] - 1e-6 && from < total - trims[1] - 1e-6;
-  // Each side of a segment has its own vertices, because the marking code changes between segments.
-  const offsets = Array.from({ length: n }, (_, i) => miter(points, i, half));
+  const normals = Array.from({ length: n - 1 }, (_, i): Offset => {
+    const length = along[i + 1]! - along[i]!;
+    return [
+      (-(points[i * 2 + 3]! - points[i * 2 + 1]!) / length) * half,
+      ((points[i * 2 + 2]! - points[i * 2]!) / length) * half,
+    ];
+  });
+  const joints = Array.from({ length: n }, (_, i): Offset | null => {
+    if (i === 0) return normals[0]!;
+    if (i === n - 1) return normals[n - 2]!;
+    // Each bend may use half of a segment, so the two ends of one never cross.
+    const room = Math.min(along[i]! - along[i - 1]!, along[i + 1]! - along[i]!) / 2;
+    return miter(normals[i - 1]!, normals[i]!, half, room);
+  });
+  joints.forEach((joint, i) => {
+    if (!joint) addDisc(out, points[i * 2]!, points[i * 2 + 1]!, half, color);
+  });
+  // Each segment has its own vertices, because the marking code changes between segments.
   for (let i = 0; i + 1 < n; i++) {
     const c = marked(along[i]!) ? code : 0;
     const at = (k: number, side: 1 | -1): number => {
-      const [ox, oz] = offsets[k]!;
+      const [ox, oz] = joints[k] ?? normals[i]!;
       return out.vertex(points[k * 2]! + ox * side, 0, points[k * 2 + 1]! + oz * side, 0, 1, 0, color, [
         half * side, along[k]!, half, c,
       ]);
@@ -196,21 +216,17 @@ function splitAt(line: readonly number[], trims: readonly [number, number]) {
   return { points, along, total };
 }
 
-/** Offset of the right edge at point `i`. */
-function miter(points: readonly number[], i: number, half: number): [number, number] {
-  const n = points.length / 2;
-  const normal = (k: number): [number, number] => {
-    const dx = points[k * 2 + 2]! - points[k * 2]!, dz = points[k * 2 + 3]! - points[k * 2 + 1]!;
-    const length = Math.hypot(dx, dz) || 1;
-    return [-dz / length, dx / length];
-  };
-  const a = normal(Math.max(0, i - 1)), b = normal(Math.min(n - 2, i));
+type Offset = readonly [x: number, z: number];
+
+/** Right edge where two segments meet, or null when it would move more than `room` along them. */
+function miter(a: Offset, b: Offset, half: number, room: number): Offset | null {
   const mx = a[0] + b[0], mz = a[1] + b[1];
   const lengthSq = mx * mx + mz * mz;
-  if (lengthSq < 1e-3) return [b[0] * half, b[1] * half];
-  // Never more than twice the half width, so that a hairpin does not throw a spike.
-  const scale = Math.min(2 / lengthSq, 2 / Math.sqrt(lengthSq)) * half;
-  return [mx * scale, mz * scale];
+  // Also covers a turn right back, where the edges never meet.
+  if (lengthSq < half * half) return null;
+  const scale = (2 * half * half) / lengthSq;
+  const joint: Offset = [mx * scale, mz * scale];
+  return Math.hypot(joint[0] - a[0], joint[1] - a[1]) > room ? null : joint;
 }
 
 function addDisc(out: MeshWriter, x: number, z: number, radius: number, color: Rgb): void {
