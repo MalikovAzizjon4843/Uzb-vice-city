@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { brand } from '../config/brand';
 import { selectCity } from '../config/cities';
+import { isWeatherKind } from '../contracts/weather';
 import type { FrameProbe, Game } from '../core/createGame';
 
 const query = new URLSearchParams(location.search);
@@ -21,7 +22,8 @@ onMounted(async () => {
       probe = createDebugPanel(stage.value);
     }
     const { createGame } = await import('../core/createGame');
-    const created = await createGame(stage.value, city, probe);
+    const weather = query.get('weather');
+    const created = await createGame(stage.value, city, { probe, weather: isWeatherKind(weather) ? weather : null });
     if (gone) created.dispose();
     else game = created;
     status.value = 'ready';

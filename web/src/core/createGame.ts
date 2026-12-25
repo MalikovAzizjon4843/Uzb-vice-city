@@ -3,8 +3,10 @@ import { createCamera } from '../camera';
 import type { CityConfig } from '../contracts/city';
 import type { DebugSink, GameContext, GameSystem } from '../contracts/game';
 import { FIXED_DT } from '../contracts/units';
+import type { WeatherKind } from '../contracts/weather';
 import { createHud } from '../hud';
 import { createVehicle } from '../vehicle';
+import { createWeather } from '../weather/weather';
 import { createWorld } from '../world';
 import { FixedStepClock } from './fixedStep';
 import { createPhysicsWorld, loadRapier } from './physics';
@@ -22,7 +24,13 @@ export interface Game {
   dispose(): void;
 }
 
-export async function createGame(host: HTMLElement, city: CityConfig, probe: FrameProbe | null): Promise<Game> {
+export interface GameOptions {
+  readonly probe: FrameProbe | null;
+  /** Keeps one weather for the whole game. */
+  readonly weather: WeatherKind | null;
+}
+
+export async function createGame(host: HTMLElement, city: CityConfig, { probe, weather: forced }: GameOptions): Promise<Game> {
   // Undone in reverse order, also when creation fails half way.
   const cleanups: (() => void)[] = [];
   const dispose = (): void => {
@@ -59,7 +67,8 @@ export async function createGame(host: HTMLElement, city: CityConfig, probe: Fra
     cleanups.push(() => physics.free());
 
     const debug: DebugSink = probe ?? { enabled: false, set: () => {} };
-    const ctx: GameContext = { city, scene, camera, renderer, rapier, physics, debug };
+    const weather = createWeather({ forced });
+    const ctx: GameContext = { city, scene, camera, renderer, rapier, physics, weather: weather.state, debug };
 
     const world = await createWorld(ctx);
     cleanups.push(() => world.dispose());
@@ -85,6 +94,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, probe: Fra
       const frameDt = last === null ? 0 : Math.max(0, (now - last) / 1000);
       last = now;
       for (let n = clock.advance(frameDt); n > 0; n--) {
+        weather.fixedUpdate(FIXED_DT);
         for (const s of systems) s.fixedUpdate?.(FIXED_DT);
         physics.step();
         for (const s of systems) s.postPhysics?.();

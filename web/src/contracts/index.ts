@@ -8,3 +8,4 @@ export * from './game';
 export * from './world';
 export * from './vehicle';
 export * from './camera';
+export * from './weather';

@@ -1,6 +1,7 @@
 import type * as RapierModule from '@dimforge/rapier3d-compat';
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { CityConfig } from './city';
+import type { WeatherState } from './weather';
 
 export type Rapier = typeof RapierModule;
 
@@ -13,6 +14,8 @@ export interface GameContext {
   readonly rapier: Rapier;
   /** Shared physics world. Only core steps it. It already holds the ground plane at y = 0. */
   readonly physics: RapierModule.World;
+  /** Read it every frame or step. Only web/src/weather changes it. */
+  readonly weather: WeatherState;
   readonly debug: DebugSink;
 }
 

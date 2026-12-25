@@ -115,7 +115,7 @@ and the ground is flat.
 
 ```
 start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createCamera -> createHud
-step    fixedUpdate (all) -> physics.step -> postPhysics (all)          exactly 1/60 s, 0 to 5 per frame
+step    weather -> fixedUpdate (all) -> physics.step -> postPhysics (all)          exactly 1/60 s, 0 to 5 per frame
 frame   world.setFocus -> update: vehicle, world, camera, hud -> render
 ```
 
@@ -133,6 +133,8 @@ frame   world.setFocus -> update: vehicle, world, camera, hud -> render
 | world | lights, sky, ground cover, roads, buildings, props | buildings and props, added and removed with their block |
 | vehicle | car body, meshes, player input (keyboard, touch) | the car |
 | camera | its button, moves `ctx.camera` | none |
+| weather | `ctx.weather`, rain and splashes | none |
+| audio | all sound, the mute button | none |
 | hud | speed, gear, limit, clock, street name, minimap (DOM and 2D canvas) | none |
 
 - World: `loadAround` resolves only when colliders exist too, so the car never appears inside a wall that
@@ -160,6 +162,10 @@ frame   world.setFocus -> update: vehicle, world, camera, hud -> render
   map is bottom left and the speed bottom right; after the first touch both move to the top left.
 - The minimap turns with the car and draws each nearby block once into a tile, at most one tile per frame.
   The red line is the city border.
+- `ctx.weather` is plain numbers that change in place. World turns them into light, haze and wet roads, the
+  vehicle multiplies its grip by `weather.grip`, and audio plays rain and thunder. Nobody else writes to it.
+- The weather changes by itself every 2.5 to 5.5 minutes. `?weather=rain` keeps one kind for the whole game
+  (`clear`, `cloudy`, `rain`, `storm`, `fog`, `dust`). There is no snow, because the season is fixed: late spring.
 - Every collider sets its group with `collisionGroups()`.
 - Extra debug lines: `ctx.debug.set('Blocks', 9)`.
 
