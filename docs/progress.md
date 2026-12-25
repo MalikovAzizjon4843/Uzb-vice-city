@@ -41,10 +41,12 @@ Done: ray-cast car with automatic gearbox, grip by surface, handbrake, return to
 touch controls, chase, bonnet and orbit cameras. Simulated: 0-100 km/h in 7 s, top speed 207 km/h, 37 m
 to stop from 100 km/h. Driven in Chromium with keys and emulated touch.
 
+Checked by simulation in `sandbox` (crashes up to 200 km/h, walls, grass, night) and on the real city blocks:
+30 minutes and 27 km along the streets without traffic, and 400 returns to the road from random places.
+The only hits were on a bus shelter that stands partly on the carriageway.
+
 Not checked yet:
 
-- On real city blocks. In `sandbox` crashes up to 200 km/h, walls, grass, return to the road, the camera
-  next to a building and night were checked.
 - On a real phone, in Safari and Firefox, and FPS on the owner's computer.
 
 ## Stage 1B: world
