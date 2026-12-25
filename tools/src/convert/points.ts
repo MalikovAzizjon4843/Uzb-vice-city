@@ -52,7 +52,9 @@ export function buildPoints(source: MapSource, network: RoadNetwork, roads: Road
 
   for (const { id, tags, at } of source.taggedNodes) {
     const kind = classifyPoint(tags);
-    if (kind !== undefined) add(kind, at, network.nodeOf(id));
+    if (kind === undefined) continue;
+    const onRoad = network.nodeOf(id);
+    add(kind, onRoad?.at ?? at, onRoad?.node);
   }
   for (const { tags, polygons } of source.areas) {
     const kind = classifyPoint(tags);

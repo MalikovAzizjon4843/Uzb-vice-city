@@ -3,7 +3,7 @@ import { isDrivable, RoadClass } from '@game/web/contracts/block';
 import type { BlockIndex } from '@game/web/contracts/geo';
 import type { OsmWay, Tags } from '../osm/types';
 import type { Line, Point } from './geometry';
-import { BLOCK_UNITS, blockOf } from './geometry';
+import { BLOCK_UNITS, blockOf, toUnits } from './geometry';
 import type { MapSource } from './source';
 import { isYes, nameOf, parseMeters, parseSpeed } from './tags';
 
@@ -22,9 +22,15 @@ export interface RoadPiece extends RoadLook {
 
 export interface RoadNetwork {
   readonly pieces: readonly RoadPiece[];
-  /** Graph node of an OSM node, when that node is an end of some piece. */
-  nodeOf(osmNode: number): number | undefined;
+  /** Graph node of an OSM node and its place, when that node is an end of some piece. */
+  nodeOf(osmNode: number): { readonly node: number; readonly at: Point } | undefined;
 }
+
+/**
+ * Road nodes closer together than this become one, and nodes this close to a block border move onto it.
+ * Otherwise a node next to a border leaves a piece of a few centimetres that has no usable direction.
+ */
+const MERGE_DISTANCE = toUnits(0.5);
 
 const CLASSES: Readonly<Record<string, RoadClass>> = {
   motorway: RoadClass.Motorway,
@@ -133,7 +139,15 @@ export function buildRoads(source: MapSource, isKept: (block: BlockIndex) => boo
     if (refs.length >= 2) roads.push({ way, look, refs });
   }
 
-  // Neighbours that round to the same place are one graph node, otherwise the graph would fall apart.
+  const places = new Map<number, Point>();
+  const placeOf = (id: number): Point => {
+    let at = places.get(id);
+    if (!at) {
+      const { x, y } = source.point(id)!;
+      places.set(id, (at = { x: toBorder(x), y: toBorder(y) }));
+    }
+    return at;
+  };
   const sameAs = new Map<number, number>();
   const find = (id: number): number => {
     let root = id;
@@ -144,8 +158,11 @@ export function buildRoads(source: MapSource, isKept: (block: BlockIndex) => boo
     for (let i = 1; i < refs.length; i++) {
       const a = find(refs[i - 1]!);
       const b = find(refs[i]!);
-      if (a !== b && samePlace(source.point(a)!, source.point(b)!))
-        sameAs.set(Math.max(a, b), Math.min(a, b));
+      if (a === b || distance(placeOf(a), placeOf(b)) >= MERGE_DISTANCE) continue;
+      // The one on a border stays, so that the piece on the other side does not become a sliver again.
+      const keepB = onBorder(placeOf(a)) === onBorder(placeOf(b)) ? b < a : onBorder(placeOf(b));
+      if (keepB) sameAs.set(a, b);
+      else sameAs.set(b, a);
     }
   }
   for (const road of roads) road.refs = road.refs.map(find).filter((id, i, all) => id !== all[i - 1]);
@@ -171,7 +188,7 @@ export function buildRoads(source: MapSource, isKept: (block: BlockIndex) => boo
   const pieces: RoadPiece[] = [];
   for (const { way, look, refs } of roads) {
     if (refs.length < 2) continue;
-    const vertices = refs.map((id): Vertex => ({ at: source.point(id)!, key: `n${id}` }));
+    const vertices = refs.map((id): Vertex => ({ at: placeOf(id), key: `n${id}` }));
     const isSplit = (v: Vertex, i: number): boolean => splits.has(refs[i]!) || onBorder(v.at);
     for (const run of cutLine(vertices, isSplit, `w${way.id}`)) {
       const block = blockOfRun(run);
@@ -187,7 +204,12 @@ export function buildRoads(source: MapSource, isKept: (block: BlockIndex) => boo
       });
     }
   }
-  return { pieces, nodeOf: (osmNode) => ids.get(`n${find(osmNode)}`) };
+  const nodeOf: RoadNetwork['nodeOf'] = (osmNode) => {
+    const id = find(osmNode);
+    const node = ids.get(`n${id}`);
+    return node === undefined ? undefined : { node, at: placeOf(id) };
+  };
+  return { pieces, nodeOf };
 }
 
 export function isRoadStop(tags: Tags): boolean {
@@ -251,4 +273,14 @@ function onBorder(p: Point): boolean {
 
 function samePlace(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y;
+}
+
+function distance(a: Point, b: Point): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** Moves a coordinate that is almost on a block border onto it. */
+function toBorder(v: number): number {
+  const border = Math.round(v / BLOCK_UNITS) * BLOCK_UNITS;
+  return Math.abs(v - border) < MERGE_DISTANCE ? border : v;
 }

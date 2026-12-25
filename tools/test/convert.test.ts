@@ -213,6 +213,33 @@ describe('roads', () => {
     expect(report.connected).toBeGreaterThan(0.4);
   });
 
+  it('leaves no sliver of road beside a border or between two close nodes', () => {
+    const map = new Draw();
+    map.way(
+      [
+        [40, 100],
+        [40, 0.06],
+        [40, -80],
+      ],
+      { highway: 'secondary' },
+    );
+    map.way(
+      [
+        [40, 0.06],
+        [90, 0.3],
+        [90.3, 0.3],
+        [90.3, 60],
+      ],
+      { highway: 'residential' },
+    );
+    map.node([40, 0.06], { highway: 'traffic_signals' });
+    const { roads, points } = map.build();
+    expect(roads).toHaveLength(4);
+    for (const r of roads) expect(lengthOf([r])).toBeGreaterThan(40);
+    expect(points[0]).toMatchObject({ kind: PointKind.TrafficSignal, z: 0 });
+    expect(points[0]!.node).not.toBe(NO_NODE);
+  });
+
   it('turns oneway=-1 around and reads lanes, width and speed', () => {
     const map = new Draw();
     map.way(
