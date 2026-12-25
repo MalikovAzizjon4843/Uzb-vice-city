@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: game-server
+  datasource:
+    # The defaults match compose.yaml and work only for local development.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/game}
+    username: ${DB_USER:game}
+    password: ${DB_PASSWORD:game}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
