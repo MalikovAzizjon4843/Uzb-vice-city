@@ -114,7 +114,7 @@ and the ground is flat.
 `web/src/core/createGame.ts` creates everything and is the only place that steps physics or renders.
 
 ```
-start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createCamera -> createHud
+start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createTraffic -> createCamera -> createHud
          -> createPrecipitation -> createAudio
 step    weather -> fixedUpdate (all) -> physics.step -> postPhysics (all)          exactly 1/60 s, 0 to 5 per frame
 frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> render
@@ -133,6 +133,7 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
 | core | renderer, scene, camera object, physics world | ground (top at y = 0), walls on the city border |
 | world | lights, sky, ground cover, roads, buildings, props | buildings and props, added and removed with their block |
 | vehicle | car body, meshes, player input (keyboard, touch) | the car |
+| traffic | other cars, traffic lights with stop lines and crossings, pedestrians | cars near the player, light poles |
 | camera | its button, moves `ctx.camera` | none |
 | weather | `ctx.weather`, rain and splashes | none |
 | audio | all sound, the mute button | none |
@@ -147,10 +148,11 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
   move the player. It rejects when a block still fails after three attempts.
 - A game day takes 24 minutes and starts at 10:00. `setTimeOfDay` jumps, and time goes on from there.
 - Ground, roads and water have no depth of their own. They are painted at y = 0 in `renderOrder` -10 to -7,
-  so keep these numbers free, and draw decals on the road with a higher one.
+  so keep these numbers free, and draw decals on the road with a higher one. Traffic paints at -6.
 - World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`.
 - Signals and trees mapped on a carriageway are moved to its edge. Parks and forests also get trees that are
-  not in the map data. Traffic signals are dark poles until the traffic system switches them.
+  not in the map data. Traffic signals are
+  drawn and switched by the traffic module.
 - Vehicle: grip comes from `world.surfaceAt`, and returning to the road from `world.nearestRoad`.
   `setInput` replaces the player with any `DriveInputSource`, which is how bots will drive.
 - `VehicleState.resets` grows when the car is put somewhere. The camera jumps then instead of turning slowly.
@@ -174,6 +176,17 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
 - Browsers allow sound only after a key or a touch, so the game is silent until then. It is also silent in a
   hidden tab.
 - Every collider sets its group with `collisionGroups()`.
+- Traffic builds one graph from the loaded blocks and changes only what a new or freed block touches. Cars use
+  roads from motorway to residential and living streets that are wide enough, not service roads.
+- Cars follow lanes and reserve their way through a junction. A way is free when no crossing way is reserved,
+  the light allows it, nobody with priority is close, and there is room behind the junction.
+- Signals of the map within 45 m of each other are one junction with one plan. A light is a pure function of
+  time and the smallest node id of the junction, so every player can compute the same one.
+- A traffic car is kinematic until something is about to hit it. Then it becomes a dynamic body, and when it has
+  come to rest upright it drives back to its lane.
+- Pedestrians have no colliders. They react to the player's position and speed, and cars brake for them.
+- Cars and people appear and disappear out of sight or far away. Their number follows the hour and the weather;
+  touch devices get about half. Limits are in `traffic/index.ts`.
 - Extra debug lines: `ctx.debug.set('Blocks', 9)`.
 
 A module that is still a placeholder is marked PLACEHOLDER and can be replaced alone. `?city=sandbox` has blocks with every record type.

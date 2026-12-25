@@ -4,7 +4,7 @@
 | --- | --- |
 | 0. Foundation | done |
 | 1. Driving: converter, world, vehicle and camera, then HUD and minimap | next |
-| 2. City life: traffic, signals, pedestrians, weather, sound | |
+| 2. City life: traffic, signals, pedestrians, weather, sound | in progress |
 | 3. Taxi | |
 | 4. Backend: accounts, garage, wallet | |
 | 5. Online race | |
@@ -70,3 +70,16 @@ Not checked yet:
 
 - By ear. The balance and character of the sounds were only measured.
 - On real city blocks, on a real phone, in Safari and Firefox, and FPS on the owner's computer.
+
+## Stage 2: traffic, signals and pedestrians
+
+Done: cars that keep lanes and distance, obey lights and priority, honk and change lanes around an obstacle, and
+get pushed in a crash; traffic lights with stop lines and crossings; pedestrians who wait at lights, cross, jump
+aside, fall and get up. Simulated for five minutes in the sandbox with 200 cars and in three made-up crooked
+towns: nobody passes a red light and fewer than 0.2 % of checks find two cars overlapping. Seen in Chromium in the
+sandbox by day and night: 60 to 71 draw calls, about 230 000 triangles.
+
+Not checked yet:
+
+- On real city blocks.
+- FPS on the owner's computer, phones, Safari and Firefox.
