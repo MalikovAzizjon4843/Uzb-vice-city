@@ -116,7 +116,7 @@ export function cutLine(points: readonly number[], from: number, to: number): nu
     if (length === 0 || end < from || start > to) continue;
     const add = (d: number): void => {
       const x = ax + ((bx - ax) * (d - start)) / length, z = az + ((bz - az) * (d - start)) / length;
-      if (out.length > 0 && Math.hypot(x - out.at(-2)!, z - out.at(-1)!) < 0.02) return;
+      if (out.length > 0 && Math.hypot(x - out.at(-2)!, z - out.at(-1)!) < 1e-4) return;
       out.push(x, z);
     };
     if (out.length === 0) add(Math.max(from, start));

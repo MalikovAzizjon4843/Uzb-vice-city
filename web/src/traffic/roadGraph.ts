@@ -187,7 +187,7 @@ export class RoadGraph {
     const points: number[] = [];
     for (let i = 0; i < road.points.length; i += 2) {
       const x = road.points[i]! + origin.x, z = road.points[i + 1]! + origin.z;
-      if (points.length === 0 || Math.hypot(x - points.at(-2)!, z - points.at(-1)!) > 0.05) points.push(x, z);
+      if (points.length === 0 || Math.hypot(x - points.at(-2)!, z - points.at(-1)!) > 0.01) points.push(x, z);
     }
     if (points.length < 4) return;
     const from = this.#node(road.startNode, points[0]!, points[1]!);
@@ -374,6 +374,8 @@ function connect(node: GraphNode, from: Lane, out: Arm, turn: Turn): Movement {
       w0 * a.z + w1 * (a.z + a.dz * pull) + w2 * (b.z - b.dz * pull) + w3 * b.z,
     );
   }
+  // Two lanes that touch still need a direction in between.
+  if (distance < 1e-3) points.splice(2, 2, a.x + a.dx * 1e-3, a.z + a.dz * 1e-3);
   return {
     kind: 'move', node, from, to, turn, alive: true,
     approach: node.approaches.get(from.arrival) ?? null,

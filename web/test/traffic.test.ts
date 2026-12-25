@@ -67,6 +67,16 @@ function crookedTown(seed: number): LoadedBlock {
     const kind = kinds[Math.floor(createRandom(line + seed * 100)() * kinds.length)]!;
     const [[ax, az], [bx, bz]] = [at[a]!, at[b]!];
     const mid = [(ax + bx) / 2 + random() * 8 - 4, (az + bz) / 2 + random() * 8 - 4] as const;
+    // Real maps have pieces of a few centimetres, for example where a road cuts the corner of a block.
+    if (random() < 0.4) {
+      const length = [0.0313, 0.0625, 0.5, 2, 5][Math.floor(random() * 5)]!;
+      const t = 1 - length / Math.hypot(bx - ax, bz - az);
+      const cut = [ax, az, bx, bz].map((v) => Math.round(v * 32) / 32);
+      const at = [ax + (bx - ax) * t, az + (bz - az) * t].map((v) => Math.round(v * 32) / 32);
+      if (at[0] === cut[2] && at[1] === cut[3]) at[0]! += 1 / 32;
+      const node = extra++;
+      return void roads.push(road([ax, az, ...at], a, node, kind), road([...at, bx, bz], node, b, kind));
+    }
     if (random() < 0.5) return void roads.push(road([ax, az, ...mid, bx, bz], a, b, kind));
     const node = extra++;
     roads.push(road([ax, az, ...mid], a, node, kind), road([...mid, bx, bz], node, b, kind));
@@ -83,6 +93,15 @@ function crookedTown(seed: number): LoadedBlock {
 }
 
 const overlap = (a: Car, b: Car): boolean => boxesTouch(boxOf(a), boxOf(b), -0.15);
+
+const describePlace = (car: Car): string => {
+  const piece = car.route[0]!;
+  const edge = piece.kind === 'lane' ? piece.edge : piece.from.edge;
+  const { class: c, width, lanes, oneway } = edge.road;
+  const what = piece.kind === 'lane' ? `lane ${piece.index}` : `${piece.turn} at node ${piece.node.id} (${piece.node.arms.length} arms)`;
+  const at = edge.points.slice(0, 2).concat(edge.points.slice(-2)).map((v) => v.toFixed(1));
+  return `[${what}, class ${c}, ${width} m, ${lanes} lanes${oneway ? ' one-way' : ''}, ${at.join(' ')}]`;
+};
 
 describe('paths', () => {
   it('moves a line to the right', () => {
@@ -249,7 +268,7 @@ describe('cars', () => {
   const cities = readdirSync(fileURLToPath(new URL('../public/cities/', import.meta.url)));
   const maps = [
     ...cities.map((id) => [id, () => generated(id), 200] as const),
-    ...[1, 2, 3].map((seed) => [`crooked town ${seed}`, () => [crookedTown(seed)], 60] as const),
+    ...[1, 2, 3, 4, 5, 6].map((seed) => [`crooked town ${seed}`, () => [crookedTown(seed)], 60] as const),
   ];
   it.each(maps)('keep moving in %s for five minutes and do not run into each other', (_id, blocks, most) => {
     const graph = graphOf(...blocks());
@@ -263,6 +282,7 @@ describe('cars', () => {
       }
     };
     for (let i = 0; i < 10; i++) refill();
+    const places = new Map<string, number>();
     let overlaps = 0, checks = 0, moving = 0, ran = 0;
     const inside = new Map<Car, unknown>();
     const isRed = ({ approach }: Movement, t: number): boolean =>
@@ -282,14 +302,35 @@ describe('cars', () => {
       for (let i = 0; i < sim.cars.length; i++) {
         checks++;
         if (sim.cars[i]!.speed > 1) moving++;
-        for (let j = 0; j < i; j++) if (overlap(sim.cars[i]!, sim.cars[j]!)) overlaps++;
+        for (let j = 0; j < i; j++) {
+          if (!overlap(sim.cars[i]!, sim.cars[j]!)) continue;
+          overlaps++;
+          const place = [sim.cars[i]!, sim.cars[j]!].map(describePlace).sort().join(' and ');
+          places.set(place, (places.get(place) ?? 0) + 1);
+        }
       }
     }, unseen);
     expect(sim.cars.length).toBeGreaterThan(most / 2);
-    expect(overlaps / checks).toBeLessThan(0.002);
+    // The message names the worst places, so that a new city can be repaired from the output alone.
+    const worst = [...places].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([place, n]) => `${n} x ${place}`);
+    expect(overlaps / checks, worst.join('\n')).toBeLessThan(0.002);
+    expect(sim.cars.every((c) => Number.isFinite(c.x + c.z + c.s + c.speed))).toBe(true);
     expect(moving / checks).toBeGreaterThan(0.45);
     expect(ran).toBe(0);
   }, 120_000);
+
+  it('get a finite path on pieces of any length', () => {
+    for (const length of [1 / 32, 1 / 16, 0.3, 1]) {
+      const graph = graphOf(block([road([100, 100, 100, 100 + length], 1, 2), road([100, 100 + length, 100, 300], 2, 3), road([100, 100, 200, 90], 1, 4)]));
+      const paths = [...graph.edges.values()].flatMap((e) => lanesOf(e).flat()).map((l) => l.path);
+      for (const node of graph.nodes.values()) paths.push(...movesOf(node).map((m) => m.path));
+      for (const path of paths) {
+        const p = path.at(path.length / 2, { x: 0, z: 0, dx: 0, dz: 0 });
+        expect([...path.points, path.length, p.x, p.z, p.dx, p.dz].every(Number.isFinite)).toBe(true);
+        expect(Math.hypot(p.dx, p.dz)).toBeCloseTo(1);
+      }
+    }
+  });
 });
 
 describe('pavements', () => {
@@ -352,7 +393,7 @@ describe('people', () => {
     expect(sim.walkers).toHaveLength(40);
     expect(crossed).toBeGreaterThan(20);
     expect([startedAtGreen, onRoad]).toEqual([0, 0]);
-  });
+  }, 30_000);
 
   it('do not step in front of a car', () => {
     const { cars, graph } = setup(junction([{ width: 7, lanes: 2 }]));

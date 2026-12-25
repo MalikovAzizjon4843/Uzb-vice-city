@@ -317,8 +317,14 @@ export class CarSim {
     if (holds.some((h) => h.car !== car && move.conflicts.has(h.move))) return 'yield';
     // Never stop on the junction: the first metres after it must be free.
     const type = CAR_TYPES[car.type]!;
-    for (const o of this.#onPiece.get(move.to) ?? []) {
-      if (o !== car && o.speed < 2.5 && o.s - CAR_TYPES[o.type]!.halfLength < type.halfLength * 2 + 1.5) return 'queue';
+    const room = type.halfLength * 2 + 1.5;
+    let beyond = 0;
+    // A road can be shorter than a car, so the next ones count too.
+    for (let i = car.route.indexOf(move) + 1; i < car.route.length && beyond < room; i++) {
+      for (const o of this.#onPiece.get(car.route[i]!) ?? []) {
+        if (o !== car && o.speed < 2.5 && beyond + o.s - CAR_TYPES[o.type]!.halfLength < room) return 'queue';
+      }
+      beyond += car.route[i]!.path.length;
     }
     if (car.waited < PATIENCE && move.conflicts.size > 0) {
       const mine = priority(move);
