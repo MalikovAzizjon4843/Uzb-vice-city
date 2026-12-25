@@ -1,0 +1,109 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { brand } from '../config/brand';
+import { selectCity } from '../config/cities';
+import type { FrameProbe, Game } from '../core/createGame';
+
+const query = new URLSearchParams(location.search);
+const city = selectCity(query.get('city'));
+const stage = useTemplateRef('stage');
+const status = ref<'loading' | 'ready' | 'failed'>(city ? 'loading' : 'failed');
+
+let game: Game | null = null;
+let probe: FrameProbe | null = null;
+let gone = false;
+
+onMounted(async () => {
+  if (!city || !stage.value) return;
+  try {
+    if (query.get('debug') === '1') {
+      const { createDebugPanel } = await import('../debug/debugPanel');
+      probe = createDebugPanel(stage.value);
+    }
+    const { createGame } = await import('../core/createGame');
+    const created = await createGame(stage.value, city, probe);
+    if (gone) created.dispose();
+    else game = created;
+    status.value = 'ready';
+  } catch (error) {
+    console.error(error);
+    status.value = 'failed';
+  }
+});
+
+onBeforeUnmount(() => {
+  gone = true;
+  game?.dispose();
+  probe?.dispose();
+});
+</script>
+
+<template>
+  <div ref="stage" class="stage"></div>
+
+  <div v-if="status !== 'ready'" class="cover" role="status">
+    <div class="logo" v-html="brand.logoSvg"></div>
+    <h1>{{ brand.name }}</h1>
+    <p v-if="status === 'loading'">{{ city?.name }} yuklanmoqda…</p>
+    <p v-else-if="!city">Bunday shahar topilmadi.</p>
+    <p v-else>O'yin ochilmadi. Sahifani yangilab ko'ring.</p>
+  </div>
+
+  <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
+    © OpenStreetMap contributors
+  </a>
+</template>
+
+<style>
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+  background: #0b1220;
+  color: #f9fafb;
+  font-family: system-ui, sans-serif;
+}
+.stage {
+  position: fixed;
+  inset: 0;
+}
+.stage canvas {
+  display: block;
+}
+.cover {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: #0b1220;
+  text-align: center;
+}
+.cover h1,
+.cover p {
+  margin: 0;
+}
+.logo {
+  width: 72px;
+}
+.credit {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 2px 8px;
+  background: rgb(255 255 255 / 80%);
+  color: #1f2937;
+  font-size: 12px;
+  text-decoration: none;
+}
+.credit:hover {
+  text-decoration: underline;
+}
+</style>

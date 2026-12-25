@@ -1,0 +1,103 @@
+import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { createCamera } from '../camera';
+import type { CityConfig } from '../contracts/city';
+import type { DebugSink, GameContext, GameSystem } from '../contracts/game';
+import { FIXED_DT } from '../contracts/units';
+import { createVehicle } from '../vehicle';
+import { createWorld } from '../world';
+import { FixedStepClock } from './fixedStep';
+import { createPhysicsWorld, loadRapier } from './physics';
+
+/** Above this the extra pixels cost more than they show. */
+const MAX_PIXEL_RATIO = 2;
+
+/** The debug panel hooks in here without the loop knowing about it. */
+export interface FrameProbe extends DebugSink {
+  frame(renderer: WebGLRenderer, now: number, cpuMs: number): void;
+  dispose(): void;
+}
+
+export interface Game {
+  dispose(): void;
+}
+
+export async function createGame(host: HTMLElement, city: CityConfig, probe: FrameProbe | null): Promise<Game> {
+  // Undone in reverse order, also when creation fails half way.
+  const cleanups: (() => void)[] = [];
+  const dispose = (): void => {
+    while (cleanups.length > 0) cleanups.pop()!();
+  };
+
+  try {
+    const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // Reset by hand once per frame, so that counters cover every render pass.
+    renderer.info.autoReset = false;
+    host.append(renderer.domElement);
+    cleanups.push(() => {
+      renderer.dispose();
+      renderer.domElement.remove();
+    });
+
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(60, 1, 0.1, 3000);
+    const resize = (): void => {
+      const width = Math.max(1, host.clientWidth);
+      const height = Math.max(1, host.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+      renderer.setSize(width, height);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+    cleanups.push(() => observer.disconnect());
+    resize();
+
+    const rapier = await loadRapier();
+    const physics = createPhysicsWorld(rapier, city.bounds);
+    cleanups.push(() => physics.free());
+
+    const debug: DebugSink = probe ?? { enabled: false, set: () => {} };
+    const ctx: GameContext = { city, scene, camera, renderer, rapier, physics, debug };
+
+    const world = await createWorld(ctx);
+    cleanups.push(() => world.dispose());
+    const spawn = world.spawns[0];
+    if (!spawn) throw new Error(`City ${city.id} has no spawn`);
+    await world.loadAround(spawn.x, spawn.z);
+
+    const vehicle = await createVehicle(ctx, { world, spawn });
+    cleanups.push(() => vehicle.dispose());
+    const cameraRig = createCamera(ctx, { target: vehicle.state });
+    cleanups.push(() => cameraRig.dispose());
+    cameraRig.snap();
+
+    // Order matters: the camera follows the pose that the vehicle has just interpolated.
+    const systems: readonly GameSystem[] = [vehicle, world, cameraRig];
+    const clock = new FixedStepClock(FIXED_DT);
+    let last: number | null = null;
+
+    renderer.setAnimationLoop((now) => {
+      const started = performance.now();
+      const frameDt = last === null ? 0 : Math.max(0, (now - last) / 1000);
+      last = now;
+      for (let n = clock.advance(frameDt); n > 0; n--) {
+        for (const s of systems) s.fixedUpdate?.(FIXED_DT);
+        physics.step();
+        for (const s of systems) s.postPhysics?.();
+      }
+      const { x, z } = vehicle.state.position;
+      world.setFocus(x, z);
+      for (const s of systems) s.update?.(frameDt, clock.alpha);
+      renderer.info.reset();
+      renderer.render(scene, camera);
+      probe?.frame(renderer, now, performance.now() - started);
+    });
+    cleanups.push(() => void renderer.setAnimationLoop(null));
+
+    return { dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}
