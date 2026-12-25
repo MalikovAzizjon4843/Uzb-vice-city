@@ -23,15 +23,15 @@ Not checked yet:
 ## Stage 1A: converter
 
 Done: `npm run convert -- {cityId}` reads the Geofabrik map and Microsoft's building outlines and writes the
-blocks. The first city, 2 x 2 km: 16 blocks, 273 KB, 982 buildings from OSM and 328 from Microsoft, 5317 road
-pieces, 97% of drivable road length in one network. 40% of the buildings have a guessed height, the rest
+blocks. The first city, 2 x 2 km: 16 blocks, 272 KB, 982 buildings from OSM and 297 from Microsoft, 5317 road
+pieces, 97% of drivable road length in one network. About 40% of the buildings have a guessed height, the rest
 come from tags. First load with it: 1.89 MB. Looked at as a flat map and in Chromium at the spawn: 95 to 97 draw
 calls and about 450 000 triangles with traffic.
 
 Known gaps:
 
-- The committed blocks still have some false buildings from Microsoft's outlines, for example one in the park at
-  the centre. The converter now drops outlines that a footpath crosses, but the blocks were not generated again.
+- Some of Microsoft's outlines are not real buildings. Those that a footpath crosses are dropped, others may
+  remain.
 - OSM has only 2 street lamps in this area, so the converter gives almost none.
 - geofabrik.de resets connections from the cloud container, so blocks are generated on the owner's computer.
 
