@@ -1,0 +1,92 @@
+import type { GameContext, GameSystem } from '../contracts/game';
+import type { VehicleState } from '../contracts/vehicle';
+import type { WorldApi } from '../contracts/world';
+import './hud.css';
+import { Minimap } from './minimap';
+import { clockLabel, gearLabel, isSpeeding, minimapRadius, toKmh } from './readout';
+
+/** Seconds between searches for the road under the car. */
+const ROAD_INTERVAL = 0.25;
+const ROAD_SEARCH = 25;
+/** The car is on a road when it is this close to the carriageway, metres. */
+const ROADSIDE = 3;
+/** How fast the minimap zoom follows the speed, per second. */
+const ZOOM_RATE = 1.5;
+
+/** Speed, gear, clock, street and minimap. Plain DOM, because it changes every frame. */
+export function createHud(
+  ctx: GameContext,
+  { world, target }: { readonly world: WorldApi; readonly target: VehicleState },
+): GameSystem {
+  const host = ctx.renderer.domElement.parentElement ?? document.body;
+  const listeners = new AbortController();
+  const root = element('div', 'hud');
+  const useTouchLayout = (): void => root.classList.add('hud-touch');
+  if (matchMedia('(pointer: coarse)').matches) useTouchLayout();
+  // The driving buttons appear at the first touch as well and take the bottom corners.
+  window.addEventListener('touchstart', useTouchLayout, { signal: listeners.signal, passive: true, once: true });
+
+  const minimap = new Minimap(world.loadedBlocks, ctx.city.bounds);
+  const clock = element('span', 'hud-clock');
+  const street = element('span', 'hud-street');
+  const place = element('div', 'hud-place');
+  place.append(clock, street);
+  const navigation = element('div', 'hud-navigation');
+  navigation.append(minimap.canvas, place);
+
+  const limit = element('span', 'hud-limit');
+  const speed = element('span', 'hud-speed');
+  const unit = element('span', 'hud-unit');
+  unit.textContent = 'km/soat';
+  const gear = element('span', 'hud-gear');
+  const drive = element('div', 'hud-drive');
+  drive.append(limit, speed, unit, gear);
+  root.append(navigation, drive);
+  host.append(root);
+
+  let radius = minimapRadius(0);
+  let speedLimit = 0;
+  let untilRoad = 0;
+
+  const readRoad = (): void => {
+    const hit = world.nearestRoad(target.position.x, target.position.z, ROAD_SEARCH);
+    const road = hit && hit.distance <= hit.road.width / 2 + ROADSIDE ? hit.road : null;
+    speedLimit = road?.speedLimit ?? 0;
+    setText(street, road?.name ?? '');
+    setText(limit, speedLimit > 0 ? String(speedLimit) : '');
+  };
+
+  return {
+    update(frameDt) {
+      untilRoad -= frameDt;
+      if (untilRoad <= 0) {
+        untilRoad = ROAD_INTERVAL;
+        readRoad();
+      }
+      const kmh = toKmh(target.speed);
+      setText(speed, String(kmh));
+      setText(gear, gearLabel(target.gear));
+      setText(clock, clockLabel(world.timeOfDay));
+      drive.classList.toggle('speeding', isSpeeding(kmh, speedLimit));
+
+      radius += (minimapRadius(target.speed) - radius) * (1 - Math.exp(-ZOOM_RATE * frameDt));
+      minimap.draw({ x: target.position.x, z: target.position.z, heading: target.heading, radius });
+    },
+    dispose() {
+      listeners.abort();
+      minimap.dispose();
+      root.remove();
+    },
+  };
+}
+
+function element(tag: string, className: string): HTMLElement {
+  const el = document.createElement(tag);
+  el.className = className;
+  return el;
+}
+
+/** Writing the same text again would still make the browser lay the page out. */
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
+}
