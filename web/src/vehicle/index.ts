@@ -1,26 +1,27 @@
-import { BoxGeometry, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
-import { CollisionGroup, collisionGroups } from '../contracts/game';
-import { headingToYaw } from '../contracts/geo';
-import type { CreateVehicle } from '../contracts/vehicle';
+import { Quaternion, Vector3 } from 'three';
+import { headingOf } from '../contracts/geo';
+import type { CreateVehicle, DriveInputSource } from '../contracts/vehicle';
+import type { Surface } from '../contracts/world';
+import { createCarModel } from './carModel';
+import { CarPhysics } from './carPhysics';
+import { STARTER_CAR } from './carSpec';
+import { createPlayerInput } from './input/playerInput';
+import { clamp } from './math';
+import type { Placement } from './roadReturn';
+import { placeOnRoad } from './roadReturn';
 
-const UP = new Vector3(0, 1, 0);
-const HALF = { x: 0.9, y: 0.6, z: 2.1 };
+/** How far to look for a road when the player asks to return to one, metres. */
+const ROAD_SEARCH = 400;
+/** A car on its side or roof goes back on the road by itself after this many seconds. */
+const FLIPPED_LIMIT = 2.5;
+/** Body lean per m/s² of sideways acceleration, radians. */
+const LEAN = 0.006;
 
-/** PLACEHOLDER for stage 1C: a box that drops onto the ground. It cannot be driven. */
-export const createVehicle: CreateVehicle = async (ctx, { spawn }) => {
-  const { rapier, physics, scene } = ctx;
-  const body = physics.createRigidBody(rapier.RigidBodyDesc.dynamic());
-  physics.createCollider(
-    rapier.ColliderDesc.cuboid(HALF.x, HALF.y, HALF.z).setCollisionGroups(
-      collisionGroups(CollisionGroup.Vehicle, 0xffff),
-    ),
-    body,
-  );
-  const mesh = new Mesh(
-    new BoxGeometry(HALF.x * 2, HALF.y * 2, HALF.z * 2),
-    new MeshStandardMaterial({ color: 0xd97706 }),
-  );
-  scene.add(mesh);
+export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
+  const spec = STARTER_CAR;
+  const car = new CarPhysics(ctx.rapier, ctx.physics, spec, (x, z): Surface => world.surfaceAt(x, z));
+  const model = createCarModel(spec);
+  ctx.scene.add(model.root);
 
   const state = {
     position: new Vector3(),
@@ -33,48 +34,131 @@ export const createVehicle: CreateVehicle = async (ctx, { spawn }) => {
     steerAngle: 0,
     wheelsOnGround: 0,
   };
-  const previous = { position: new Vector3(), quaternion: new Quaternion() };
-  const current = { position: new Vector3(), quaternion: new Quaternion() };
-  const readBody = (): void => {
-    current.position.copy(body.translation());
-    current.quaternion.copy(body.rotation());
+  const pose = {
+    steerAngle: 0,
+    wheels: car.wheels.map(({ x, y, z }) => ({ x, y, z, spin: 0 })),
+    braking: false,
+    darkness: 0,
+    roll: 0,
+  };
+  let previous = snapshot();
+  let current = snapshot();
+  let start: Placement = spawn;
+  let flippedFor = 0;
+
+  const readCar = (into: Snapshot): void => {
+    into.position.copy(car.body.translation());
+    into.quaternion.copy(car.body.rotation());
+    into.steerAngle = car.steerAngle;
+    car.wheels.forEach((w, i) => {
+      into.wheelY[i] = w.y;
+      into.wheelSpin[i] = w.spin;
+    });
   };
 
-  const reset = (at: { x: number; z: number; heading: number }): void => {
-    body.setTranslation({ x: at.x, y: 2, z: at.z }, true);
-    body.setRotation(new Quaternion().setFromAxisAngle(UP, headingToYaw(at.heading)), true);
-    body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    readBody();
-    previous.position.copy(current.position);
-    previous.quaternion.copy(current.quaternion);
-    state.position.copy(current.position);
-    state.quaternion.copy(current.quaternion);
-    state.heading = at.heading;
+  const show = (alpha: number): void => {
+    state.position.lerpVectors(previous.position, current.position, alpha);
+    state.quaternion.slerpQuaternions(previous.quaternion, current.quaternion, alpha);
+    state.velocity.copy(car.body.linvel());
+    state.speed = car.speed;
+    const { x, y, z, w } = state.quaternion;
+    // The forward axis (0, 0, -1) turned by the quaternion, seen from above.
+    state.heading = headingOf(-2 * (x * z + w * y), 2 * (x * x + y * y) - 1);
+    state.gear = car.idle ? 0 : car.drivetrain.gear;
+    state.rpm = car.drivetrain.rpm;
+    state.steerAngle = mix(previous.steerAngle, current.steerAngle, alpha);
+    state.wheelsOnGround = car.wheelsOnGround;
+
+    pose.steerAngle = state.steerAngle;
+    pose.wheels.forEach((wheel, i) => {
+      wheel.y = mix(previous.wheelY[i]!, current.wheelY[i]!, alpha);
+      wheel.spin = mix(previous.wheelSpin[i]!, current.wheelSpin[i]!, alpha);
+    });
+    pose.braking = car.braking;
+    pose.darkness = world.darkness;
+    model.root.position.copy(state.position);
+    model.root.quaternion.copy(state.quaternion);
+    model.apply(pose);
+  };
+
+  const reset = (at: Placement): void => {
+    start = at;
+    car.reset(at.x, at.z, at.heading);
+    flippedFor = 0;
+    pose.roll = 0;
+    readCar(previous);
+    readCar(current);
+    show(0);
   };
   reset(spawn);
+
+  const returnToRoad = (): void => {
+    const { x, z } = current.position;
+    const hit = world.nearestRoad(x, z, ROAD_SEARCH);
+    reset(hit ? placeOnRoad(hit, state.heading) : start);
+  };
+
+  const player = createPlayerInput(ctx.renderer.domElement.parentElement ?? document.body, returnToRoad);
+  let input: DriveInputSource = player;
 
   return {
     state,
     reset,
-    setInput: () => {},
-    postPhysics() {
-      previous.position.copy(current.position);
-      previous.quaternion.copy(current.quaternion);
-      readBody();
+    setInput(source) {
+      // The player's keys and buttons must not touch a car that something else drives.
+      if (source !== player) player.dispose();
+      input = source;
     },
-    update(_frameDt, alpha) {
-      state.position.lerpVectors(previous.position, current.position, alpha);
-      state.quaternion.slerpQuaternions(previous.quaternion, current.quaternion, alpha);
-      state.velocity.copy(body.linvel());
-      mesh.position.copy(state.position);
-      mesh.quaternion.copy(state.quaternion);
+    fixedUpdate(dt) {
+      flippedFor = car.uprightness < 0.4 && Math.abs(car.speed) < 3 ? flippedFor + dt : 0;
+      if (flippedFor > FLIPPED_LIMIT || current.position.y < -5) returnToRoad();
+      car.step(dt, input.sample());
+    },
+    postPhysics() {
+      car.afterStep();
+      [previous, current] = [current, previous];
+      readCar(current);
+    },
+    update(frameDt, alpha) {
+      const sideways = car.wheelsOnGround > 1 ? car.speed * -car.body.angvel().y : 0;
+      const lean = clamp(sideways, -12, 12) * LEAN;
+      pose.roll += (lean - pose.roll) * (1 - Math.exp(-7 * frameDt));
+      show(alpha);
+      if (ctx.debug.enabled) {
+        ctx.debug.set('Speed', `${(car.speed * 3.6).toFixed(0)} km/h, gear ${state.gear}, ${state.rpm.toFixed(0)} rpm`);
+        ctx.debug.set(
+          'Car',
+          `${state.position.x.toFixed(1)}, ${state.position.z.toFixed(1)}, ${((state.heading * 180) / Math.PI).toFixed(0)}°, ${state.wheelsOnGround} wheels`,
+        );
+      }
     },
     dispose() {
-      scene.remove(mesh);
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-      physics.removeRigidBody(body);
+      player.dispose();
+      model.dispose();
+      car.dispose();
     },
   };
 };
+
+/** What is interpolated between two simulation steps. */
+interface Snapshot {
+  readonly position: Vector3;
+  readonly quaternion: Quaternion;
+  steerAngle: number;
+  readonly wheelY: number[];
+  readonly wheelSpin: number[];
+}
+
+function snapshot(): Snapshot {
+  return {
+    position: new Vector3(),
+    quaternion: new Quaternion(),
+    steerAngle: 0,
+    wheelY: [0, 0, 0, 0],
+    wheelSpin: [0, 0, 0, 0],
+  };
+}
+
+function mix(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
