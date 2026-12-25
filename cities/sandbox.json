@@ -1,0 +1,10 @@
+{
+  "id": "sandbox",
+  "name": "Sinov maydoni",
+  "order": 1000,
+  "hidden": true,
+  "center": { "lat": 40, "lon": 65 },
+  "bounds": { "minX": -512, "minZ": -512, "maxX": 512, "maxZ": 512 },
+  "spawns": [{ "id": "markaz", "name": "Markaz", "lat": 40, "lon": 65 }],
+  "races": []
+}

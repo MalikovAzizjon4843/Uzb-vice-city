@@ -1,0 +1,41 @@
+{
+  "cityId": "sandbox",
+  "formatVersion": 1,
+  "sourceDate": "2026-01-01",
+  "attribution": [],
+  "blocks": [
+    {
+      "bx": -1,
+      "bz": -1,
+      "bytes": 2250,
+      "hash": "6f230383c7"
+    },
+    {
+      "bx": 0,
+      "bz": -1,
+      "bytes": 2250,
+      "hash": "7ef886deb0"
+    },
+    {
+      "bx": -1,
+      "bz": 0,
+      "bytes": 2306,
+      "hash": "1e757ee608"
+    },
+    {
+      "bx": 0,
+      "bz": 0,
+      "bytes": 2306,
+      "hash": "04dec3d50a"
+    }
+  ],
+  "spawns": [
+    {
+      "id": "markaz",
+      "name": "Markaz",
+      "x": 64,
+      "z": 0,
+      "heading": 0
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "tashkent",
+  "name": "Toshkent",
+  "order": 1,
+  "center": { "lat": 41.3111, "lon": 69.2797 },
+  "bounds": { "minX": -1024, "minZ": -1024, "maxX": 1024, "maxZ": 1024 },
+  "spawns": [{ "id": "markaz", "name": "Markaz", "lat": 41.3111, "lon": 69.2797 }],
+  "races": []
+}
