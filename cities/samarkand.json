@@ -1,0 +1,9 @@
+{
+  "id": "samarkand",
+  "name": "Samarqand",
+  "order": 2,
+  "center": { "lat": 39.6547, "lon": 66.9758 },
+  "bounds": { "minX": -1024, "minZ": -1024, "maxX": 1536, "maxZ": 1024 },
+  "spawns": [{ "id": "registon", "name": "Registon", "lat": 39.6547, "lon": 66.9758 }],
+  "races": []
+}

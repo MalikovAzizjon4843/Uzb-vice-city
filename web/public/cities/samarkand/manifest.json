@@ -1,0 +1,140 @@
+{
+  "cityId": "samarkand",
+  "formatVersion": 1,
+  "sourceDate": "2026-12-24T21:21:14.000Z",
+  "attribution": [
+    "© OpenStreetMap contributors",
+    "Microsoft Building Footprints"
+  ],
+  "blocks": [
+    {
+      "bx": -2,
+      "bz": -2,
+      "bytes": 24276,
+      "hash": "86e0509bb6"
+    },
+    {
+      "bx": -1,
+      "bz": -2,
+      "bytes": 22170,
+      "hash": "22bdec4e83"
+    },
+    {
+      "bx": 0,
+      "bz": -2,
+      "bytes": 23246,
+      "hash": "62e758de9b"
+    },
+    {
+      "bx": 1,
+      "bz": -2,
+      "bytes": 19498,
+      "hash": "ea18c3f481"
+    },
+    {
+      "bx": 2,
+      "bz": -2,
+      "bytes": 17737,
+      "hash": "4523e189ff"
+    },
+    {
+      "bx": -2,
+      "bz": -1,
+      "bytes": 16912,
+      "hash": "d5c7d6f57e"
+    },
+    {
+      "bx": -1,
+      "bz": -1,
+      "bytes": 27105,
+      "hash": "117789165f"
+    },
+    {
+      "bx": 0,
+      "bz": -1,
+      "bytes": 27125,
+      "hash": "4d458d4643"
+    },
+    {
+      "bx": 1,
+      "bz": -1,
+      "bytes": 22507,
+      "hash": "33f2132da8"
+    },
+    {
+      "bx": 2,
+      "bz": -1,
+      "bytes": 18110,
+      "hash": "16ba402780"
+    },
+    {
+      "bx": -2,
+      "bz": 0,
+      "bytes": 17111,
+      "hash": "5a55773751"
+    },
+    {
+      "bx": -1,
+      "bz": 0,
+      "bytes": 26392,
+      "hash": "10e83c7ef5"
+    },
+    {
+      "bx": 0,
+      "bz": 0,
+      "bytes": 26534,
+      "hash": "26aa427ee7"
+    },
+    {
+      "bx": 1,
+      "bz": 0,
+      "bytes": 24307,
+      "hash": "a04a228833"
+    },
+    {
+      "bx": 2,
+      "bz": 0,
+      "bytes": 18316,
+      "hash": "303b5486d4"
+    },
+    {
+      "bx": -2,
+      "bz": 1,
+      "bytes": 21888,
+      "hash": "e3fbd5f088"
+    },
+    {
+      "bx": -1,
+      "bz": 1,
+      "bytes": 23414,
+      "hash": "75ed39eaac"
+    },
+    {
+      "bx": 0,
+      "bz": 1,
+      "bytes": 20644,
+      "hash": "77aec5c185"
+    },
+    {
+      "bx": 1,
+      "bz": 1,
+      "bytes": 16810,
+      "hash": "9cfdb97c9e"
+    },
+    {
+      "bx": 2,
+      "bz": 1,
+      "bytes": 14475,
+      "hash": "4ecf584a11"
+    }
+  ],
+  "spawns": [
+    {
+      "id": "registon",
+      "name": "Registon",
+      "x": -91.84375,
+      "z": -72.375,
+      "heading": 0.8459301831795555
+    }
+  ]
+}
