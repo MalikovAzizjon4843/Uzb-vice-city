@@ -63,6 +63,9 @@ export function findProblems(blocks: readonly BlockData[]): string[] {
   return [...problems, ...findBlockedRoads(blocks)];
 }
 
+/** A road may end at a wall or a step behind it, as driveways do. Metres. */
+const TOUCH = 1.5;
+
 /** Middles of drivable roads that run into the wall of a building. */
 function findBlockedRoads(blocks: readonly BlockData[]): string[] {
   const walls = new SpatialIndex<Polygon>();
@@ -88,19 +91,22 @@ function findBlockedRoads(blocks: readonly BlockData[]): string[] {
     block.roads.forEach((road, i) => {
       if (!isDrivable(road.class) || road.tunnel) return;
       const line = toWorld(block, road.points);
+      let inside = 0;
       for (let k = 1; k < line.length; k++) {
         const a = line[k - 1]!;
         const b = line[k]!;
-        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / toUnits(1)));
-        for (let s = 0; s <= steps; s++) {
-          const p = {
-            x: Math.round(a.x + ((b.x - a.x) * s) / steps),
-            y: Math.round(a.y + ((b.y - a.y) * s) / steps),
-          };
-          if (!walls.query({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }).some((w) => contains(w, p))) continue;
-          problems.push(`${block.bx},${block.bz} road ${i} (${road.name}) runs into a building`);
-          return;
+        const length = Math.hypot(b.x - a.x, b.y - a.y) / toUnits(1);
+        const steps = Math.ceil(length / 0.25);
+        for (let s = 0; s < steps; s++) {
+          const t = (s + 0.5) / steps;
+          const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+          const box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+          if (walls.query(box).some((w) => contains(w, p))) inside += length / steps;
         }
+      }
+      if (inside > TOUCH) {
+        const where = `${block.bx},${block.bz} road ${i} (${road.name})`;
+        problems.push(`${where} is inside a building for ${inside.toFixed(1)} m`);
       }
     });
   }
