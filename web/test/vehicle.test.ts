@@ -134,6 +134,33 @@ describe('CarPhysics', () => {
     expect(distance()).toBeGreaterThan(asphalt * 1.3);
   });
 
+  it('brakes longer on a wet road but still steers', () => {
+    const distance = (grip: number): number => {
+      car.weatherGrip = grip;
+      car.reset(0, 1900, 0);
+      drive(20, { throttle: 1 }, () => car.speed * KMH >= 80);
+      const from = car.body.translation().z;
+      drive(10, { brake: 1 }, () => car.speed < 0.3);
+      return from - car.body.translation().z;
+    };
+    const dry = distance(1);
+    const wet = distance(0.72);
+    expect(wet).toBeGreaterThan(dry * 1.25);
+    expect(wet).toBeLessThan(dry * 1.6);
+
+    // Full lock from the keyboard at city speed.
+    car.reset(0, 0, 0);
+    drive(20, { throttle: 1 }, () => car.speed * KMH >= 60);
+    let slip = 0;
+    drive(3, { throttle: 0.5, steer: 1 }, () => {
+      const v = car.body.linvel();
+      slip = Math.max(slip, Math.acos(Math.min(1, car.speed / Math.hypot(v.x, v.z))));
+      return false;
+    });
+    expect(Math.abs(headingChange())).toBeGreaterThan(0.8);
+    expect(slip).toBeLessThan(0.45);
+  });
+
   it('stops at a wall without passing through or flipping', () => {
     car.reset(0, -1850, 0);
     drive(20, { throttle: 1 });

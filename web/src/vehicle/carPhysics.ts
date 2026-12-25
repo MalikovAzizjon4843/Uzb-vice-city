@@ -64,6 +64,8 @@ export class CarPhysics {
   steerAngle = 0;
   wheelsOnGround = 0;
   braking = false;
+  /** Multiplies the grip of every tyre: 1 on a dry road, less on a wet one. */
+  weatherGrip = 1;
   /** True while the driver asks for nothing and the car stands. */
   idle = true;
 
@@ -189,7 +191,7 @@ export class CarPhysics {
     this.wheels.forEach((w, i) => {
       const surface = this.#surfaces[i]!;
       const locked = input.handbrake && !w.front;
-      const grip = spec.grip * SURFACE_GRIP[surface] * (locked ? HANDBRAKE_GRIP : 1);
+      const grip = spec.grip * this.weatherGrip * SURFACE_GRIP[surface] * (locked ? HANDBRAKE_GRIP : 1);
       const load = c.wheelIsInContact(i) ? (c.wheelSuspensionForce(i) ?? 0) : 0;
       const available = grip * load * TRACTION_LIMIT;
       const share = (w.front ? spec.frontDrive : 1 - spec.frontDrive) / 2;
@@ -245,7 +247,7 @@ export class CarPhysics {
     const v2 = this.speed * this.speed;
     if (v2 < 1) return maxSteer;
     const surface = (SURFACE_GRIP[this.#surfaces[0]!] + SURFACE_GRIP[this.#surfaces[1]!]) / 2;
-    const hold = Math.atan((halfWheelbase * 2 * grip * surface * G) / v2);
+    const hold = Math.atan((halfWheelbase * 2 * grip * this.weatherGrip * surface * G) / v2);
     const slide = Math.atan2(lateral, Math.abs(this.speed));
     const catching = this.speed > 0 && steer * slide > 0 ? Math.abs(slide) : 0;
     return Math.min(maxSteer, hold + catching);

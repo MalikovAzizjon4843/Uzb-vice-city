@@ -14,6 +14,9 @@ import { placeOnRoad } from './roadReturn';
 const ROAD_SEARCH = 400;
 /** A car on its side or roof goes back on the road by itself after this many seconds. */
 const FLIPPED_LIMIT = 2.5;
+/** Headlights come on when it is darker than this, or when the air is thicker (metres of visibility). */
+const LIGHTS_DARKNESS = 0.35;
+const LIGHTS_VISIBILITY = 600;
 /** Body lean per m/s² of sideways acceleration, radians. */
 const LEAN = 0.006;
 
@@ -38,7 +41,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
     steerAngle: 0,
     wheels: car.wheels.map(({ x, y, z }) => ({ x, y, z, spin: 0 })),
     braking: false,
-    darkness: 0,
+    lights: false,
     roll: 0,
   };
   let previous = snapshot();
@@ -75,7 +78,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
       wheel.spin = mix(previous.wheelSpin[i]!, current.wheelSpin[i]!, alpha);
     });
     pose.braking = car.braking;
-    pose.darkness = world.darkness;
+    pose.lights = world.darkness > LIGHTS_DARKNESS || ctx.weather.visibility < LIGHTS_VISIBILITY;
     model.root.position.copy(state.position);
     model.root.quaternion.copy(state.quaternion);
     model.apply(pose);
@@ -112,6 +115,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
     fixedUpdate(dt) {
       flippedFor = car.uprightness < 0.4 && Math.abs(car.speed) < 3 ? flippedFor + dt : 0;
       if (flippedFor > FLIPPED_LIMIT || current.position.y < -5) returnToRoad();
+      car.weatherGrip = ctx.weather.grip;
       car.step(dt, input.sample());
     },
     postPhysics() {

@@ -27,8 +27,7 @@ export interface CarPose {
   readonly steerAngle: number;
   readonly wheels: readonly { readonly x: number; readonly y: number; readonly z: number; readonly spin: number }[];
   readonly braking: boolean;
-  /** 0 day, 1 night. */
-  readonly darkness: number;
+  readonly lights: boolean;
   /** Cosmetic lean of the body on its springs, radians. */
   readonly roll: number;
 }
@@ -115,7 +114,7 @@ export function createCarModel(spec: CarSpec): CarModel {
         wheels.setMatrixAt(i, matrix.compose(position.set(wheelPose.x, wheelPose.y, wheelPose.z), rotation, ONE));
       });
       wheels.instanceMatrix.needsUpdate = true;
-      const lights = pose.darkness > 0.35;
+      const { lights } = pose;
       lamp.emissiveIntensity = lights ? 2 : 0.05;
       tail.emissiveIntensity = pose.braking ? 2.2 : lights ? 0.6 : 0.05;
       beam.intensity = lights ? 450 : 0;
