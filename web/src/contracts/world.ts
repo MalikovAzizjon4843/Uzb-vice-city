@@ -1,0 +1,58 @@
+import type { BlockIndex } from './geo';
+import type { Road } from './block';
+import type { GameContext, GameSystem } from './game';
+import type { SpawnPoint } from './manifest';
+
+/** Owned by web/src/world. Everything here is in world metres. */
+export interface WorldApi extends GameSystem {
+  /** From the city manifest. Never empty. */
+  readonly spawns: readonly SpawnPoint[];
+
+  /** Resolves when the blocks around the point are visible and have colliders. */
+  loadAround(x: number, z: number): Promise<void>;
+
+  /** Call it every frame with the player's position. Loads blocks ahead and frees those far behind. */
+  setFocus(x: number, z: number): void;
+
+  /** Surface under a point. Unloaded places count as Ground. */
+  surfaceAt(x: number, z: number): Surface;
+
+  /** Closest drivable road among loaded blocks, or null when none is within `maxDistance`. */
+  nearestRoad(x: number, z: number, maxDistance: number): RoadHit | null;
+
+  /** Loaded blocks with their roads in block-local metres, for the minimap and traffic. */
+  readonly loadedBlocks: ReadonlyMap<string, LoadedBlock>;
+
+  /** Called after a block appears in or leaves `loadedBlocks`. Returns the unsubscribe function. */
+  onBlocksChanged(listener: () => void): () => void;
+
+  /** Hours in [0, 24). Other modules read it for headlights and street lamps. */
+  readonly timeOfDay: number;
+  setTimeOfDay(hours: number): void;
+  /** 0 in full daylight, 1 at night. */
+  readonly darkness: number;
+}
+
+export type CreateWorld = (ctx: GameContext) => Promise<WorldApi>;
+
+export interface LoadedBlock extends BlockIndex {
+  readonly roads: readonly Road[];
+}
+
+export function blockKey({ bx, bz }: BlockIndex): string {
+  return `${bx}_${bz}`;
+}
+
+export const Surface = { Ground: 0, Asphalt: 1, Unpaved: 2, Grass: 3, Water: 4 } as const;
+export type Surface = (typeof Surface)[keyof typeof Surface];
+
+export interface RoadHit {
+  readonly road: Road;
+  readonly block: BlockIndex;
+  /** Closest point on the centre line. */
+  readonly x: number;
+  readonly z: number;
+  /** Direction of the road at that point, from its first point to its last. */
+  readonly heading: number;
+  readonly distance: number;
+}

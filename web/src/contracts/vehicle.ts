@@ -1,0 +1,52 @@
+import type { Quaternion, Vector3 } from 'three';
+import type { GameContext, GameSystem } from './game';
+import type { SpawnPoint } from './manifest';
+import type { WorldApi } from './world';
+
+/** Owned by web/src/vehicle. In vehicle space forward is -Z, right is +X, up is +Y. */
+export interface VehicleApi extends GameSystem {
+  /** Same object for the whole life of the vehicle, changed in place every frame. */
+  readonly state: VehicleState;
+  /** Puts the car on its wheels at rest. */
+  reset(at: Pick<SpawnPoint, 'x' | 'z' | 'heading'>): void;
+  /** Replaces the player's controls, for example with a bot. */
+  setInput(source: DriveInputSource): void;
+}
+
+export type CreateVehicle = (
+  ctx: GameContext,
+  deps: { readonly world: WorldApi; readonly spawn: SpawnPoint },
+) => Promise<VehicleApi>;
+
+export interface VehicleState {
+  /** Interpolated pose for this frame. Camera, HUD and world read these, never the physics body. */
+  readonly position: Vector3;
+  readonly quaternion: Quaternion;
+  /** World-space velocity, m/s. */
+  readonly velocity: Vector3;
+  /** Along the vehicle's forward axis, m/s. Negative in reverse. */
+  readonly speed: number;
+  /** Compass heading, radians. */
+  readonly heading: number;
+  /** -1 reverse, 0 neutral, 1 and up forward. */
+  readonly gear: number;
+  readonly rpm: number;
+  /** Current front wheel angle, radians, positive to the right. */
+  readonly steerAngle: number;
+  readonly wheelsOnGround: number;
+}
+
+/** Sampled once per simulation step. */
+export interface DriveInput {
+  /** 0..1 */
+  readonly throttle: number;
+  /** 0..1. The vehicle turns it into reverse when standing. */
+  readonly brake: number;
+  /** -1 full left, 1 full right. */
+  readonly steer: number;
+  readonly handbrake: boolean;
+}
+
+export interface DriveInputSource {
+  sample(): DriveInput;
+}
