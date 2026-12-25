@@ -18,10 +18,19 @@ border walls, debug panel, test city `sandbox`, server that starts and migrates,
 Placeholders, to be replaced in stage 1:
 
 - `web/src/world`: draws a grid, reads the manifest but loads no blocks
-- `web/src/vehicle`: a box that falls to the ground and cannot be driven
-- `web/src/camera`: one fixed offset, modes do nothing
 
 Not checked yet:
 
 - FPS on the owner's computer. The scene is nearly empty, so it would say nothing yet.
 - Phones, Safari and Firefox.
+
+## Stage 1C: vehicle and camera
+
+Done: ray-cast car with automatic gearbox, grip by surface, handbrake, return to the road, keyboard and
+touch controls, chase, bonnet and orbit cameras. Simulated: 0-100 km/h in 7 s, top speed 207 km/h, 37 m
+to stop from 100 km/h. Driven in Chromium with keys and emulated touch.
+
+Not checked yet:
+
+- Against real buildings, surfaces, roads and night: the world was still a placeholder.
+- On a real phone, in Safari and Firefox, and FPS on the owner's computer.

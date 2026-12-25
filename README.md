@@ -15,6 +15,15 @@ npm run dev          # http://localhost:5173
 | `/?city=sandbox` | a small made-up city for development |
 | `/?debug=1` | FPS, draw calls, triangles and memory |
 
+| Control | Keys |
+| --- | --- |
+| Drive, brake and reverse, steer | W S A D or the arrows |
+| Handbrake | Space |
+| Back to the road | R |
+| Next camera | C; in the orbit view drag to turn, wheel to zoom |
+
+Touch screens show their own buttons.
+
 The server needs Java 21, Maven and PostgreSQL (`docker compose up -d`): `npm run check:server`.
 
 - [docs/spec.md](docs/spec.md): how the parts fit together
