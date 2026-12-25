@@ -1,0 +1,216 @@
+openapi: 3.1.0
+info:
+  title: Game API
+  version: 1.0.0
+  description: |
+    The contract between web/ and server/. After a change run `npm run api`, which writes the types in
+    web/src/contracts/api.ts. Server tests check the answers against this file.
+
+    The session is an HttpOnly cookie. Every request that is not a GET needs the header `X-Game-Client: web`,
+    otherwise the answer is 403 `foreign_request`: that keeps other sites from acting for a player.
+
+    Money is whole so'm. Only the server decides about it.
+paths:
+  /api/account:
+    post:
+      summary: Creates an account and signs in.
+      operationId: signUp
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses:
+        '201': { $ref: '#/components/responses/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/session:
+    get:
+      summary: Who is playing. A guest is not an error.
+      operationId: getSession
+      responses:
+        '200':
+          description: The player, or null for a guest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+    post:
+      summary: Signs in.
+      operationId: signIn
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Signs out on this device.
+      operationId: signOut
+      responses:
+        '204': { description: Signed out. }
+        default: { $ref: '#/components/responses/Error' }
+  /api/cars:
+    get:
+      summary: Cars that the garage sells. How they drive is in web/src/vehicle/cars.ts.
+      operationId: listCars
+      responses:
+        '200':
+          description: All cars, cheapest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Catalogue' }
+  /api/garage/{carId}:
+    post:
+      summary: Buys a car and makes it the current one.
+      operationId: buyCar
+      parameters:
+        - { name: carId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/garage/current:
+    put:
+      summary: Chooses one of the player's cars.
+      operationId: chooseCar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CarChoice' }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/wallet:
+    get:
+      summary: The last 50 changes of the balance, newest first.
+      operationId: getWallet
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wallet' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/plays/{playId}:
+    put:
+      summary: Saves how far the player has driven since the game was opened.
+      description: |
+        The client makes one id each time the game opens and sends the total so far, so a repeated request changes
+        nothing. The first request starts the server's clock; more than 70 m/s since then is cut off.
+      operationId: savePlay
+      parameters:
+        - { name: playId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Play' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Credentials' }
+  responses:
+    Profile:
+      description: The player after the change.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Profile' }
+    Error:
+      description: The request was refused.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [nickname, password]
+      properties:
+        nickname: { type: string, pattern: '^[A-Za-z0-9_]{3,20}$', description: Upper and lower case are the same name. }
+        password: { type: string, minLength: 8, description: At most 72 bytes in UTF-8. }
+    Session:
+      type: object
+      additionalProperties: false
+      required: [profile]
+      properties:
+        profile:
+          oneOf:
+            - { $ref: '#/components/schemas/Profile' }
+            - { type: 'null' }
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [nickname, balance, currentCar, cars, progress]
+      properties:
+        nickname: { type: string }
+        balance: { type: integer, minimum: 0 }
+        currentCar: { type: string }
+        cars: { type: array, items: { type: string }, minItems: 1, description: Ids of the player's cars. }
+        progress: { $ref: '#/components/schemas/Progress' }
+    Progress:
+      type: object
+      additionalProperties: false
+      required: [metres]
+      properties:
+        metres: { type: number, minimum: 0, description: Driven in all cities. }
+    Catalogue:
+      type: object
+      additionalProperties: false
+      required: [cars]
+      properties:
+        cars: { type: array, items: { $ref: '#/components/schemas/Car' } }
+    Car:
+      type: object
+      additionalProperties: false
+      required: [id, price]
+      properties:
+        id: { type: string }
+        price: { type: integer, minimum: 0, description: 0 for the car that everybody has. }
+    CarChoice:
+      type: object
+      additionalProperties: false
+      required: [carId]
+      properties:
+        carId: { type: string }
+    Wallet:
+      type: object
+      additionalProperties: false
+      required: [entries]
+      properties:
+        entries: { type: array, items: { $ref: '#/components/schemas/WalletEntry' } }
+    WalletEntry:
+      type: object
+      additionalProperties: false
+      required: [id, amount, balanceAfter, kind, subject, createdAt]
+      properties:
+        id: { type: integer }
+        amount: { type: integer, description: Negative when money was spent. }
+        balanceAfter: { type: integer, minimum: 0 }
+        kind: { type: string, enum: [car, taxi] }
+        subject: { type: string, description: The car id or the ride id. }
+        createdAt: { type: string, format: date-time }
+    Play:
+      type: object
+      additionalProperties: false
+      required: [cityId, metres]
+      properties:
+        cityId: { type: string }
+        metres: { type: number, minimum: 0 }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum:
+            - invalid_request
+            - foreign_request
+            - not_signed_in
+            - nickname_taken
+            - bad_credentials
+            - too_many_attempts
+            - unknown_car
+            - unknown_city
+            - car_already_owned
+            - car_not_owned
+            - not_enough_money

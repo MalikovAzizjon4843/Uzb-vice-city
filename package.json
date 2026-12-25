@@ -12,6 +12,7 @@
     "check": "npm run typecheck && npm run test && npm run build",
     "check:server": "mvn -B -f server/pom.xml verify",
     "sandbox": "npm run sandbox -w tools",
+    "api": "node web/scripts/generate-api.mjs",
     "convert": "npm run convert -w tools --"
   }
 }

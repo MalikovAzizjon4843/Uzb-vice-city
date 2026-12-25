@@ -1,0 +1,7 @@
+# Tests use the same database as local development but their own schema.
+spring:
+  datasource:
+    hikari:
+      schema: game_test
+  flyway:
+    default-schema: game_test

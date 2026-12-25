@@ -12,3 +12,7 @@ management:
     web:
       exposure:
         include: health
+
+server:
+  # Behind a proxy set it to "native", so that the server sees the player's address and https.
+  forward-headers-strategy: ${FORWARD_HEADERS:none}
