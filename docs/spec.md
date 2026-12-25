@@ -158,6 +158,9 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
   drawn and switched by the traffic module.
 - Vehicle: grip comes from `world.surfaceAt`, and returning to the road from `world.nearestRoad`.
   `setInput` replaces the player with any `DriveInputSource`, which is how bots will drive.
+- Cars are listed in `web/src/vehicle/cars.ts`, which loads neither three.js nor Rapier, so menus may import it.
+  `carId` of `createVehicle` picks one and `setCar` swaps it in place. The server knows only ids and prices.
+- Every car stays below 70 m/s: the server treats anything faster as cheating.
 - `VehicleState.resets` grows when the car is put somewhere. The camera jumps then instead of turning slowly.
 - `VehicleState.position` is on the road under the middle of the car, not its centre of mass.
 - The vehicle asks `surfaceAt` for one wheel per step. A body on its roof for 2.5 s, R and the touch button

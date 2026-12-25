@@ -9,13 +9,18 @@ export interface VehicleApi extends GameSystem {
   readonly state: VehicleState;
   /** Puts the car on its wheels at rest. */
   reset(at: Pick<SpawnPoint, 'x' | 'z' | 'heading'>): void;
+  /**
+   * Swaps the car where it stands, at rest. Counts as a reset. An unknown id gives the default car.
+   * The ids are in web/src/vehicle/cars.ts.
+   */
+  setCar(carId: string): void;
   /** Replaces the player's controls, for example with a bot. */
   setInput(source: DriveInputSource): void;
 }
 
 export type CreateVehicle = (
   ctx: GameContext,
-  deps: { readonly world: WorldApi; readonly spawn: SpawnPoint },
+  deps: { readonly world: WorldApi; readonly spawn: SpawnPoint; readonly carId?: string | undefined },
 ) => Promise<VehicleApi>;
 
 export interface VehicleState {
@@ -42,6 +47,8 @@ export interface VehicleState {
    * in that moment, so whatever follows them has to start again.
    */
   readonly resets: number;
+  /** Where the bonnet camera sits, in vehicle space. Changes with the car. */
+  readonly bonnetView: Vector3;
 }
 
 /** Sampled once per simulation step. */
