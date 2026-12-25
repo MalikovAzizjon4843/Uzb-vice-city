@@ -1,4 +1,5 @@
 import type { Problem } from '../account/server';
+import type { RaceProblem } from '../race/session';
 
 const PROBLEMS: Readonly<Record<Problem, string>> = {
   offline: "Server javob bermayapti. O'yin davom etadi, lekin hech narsa saqlanmaydi.",
@@ -16,6 +17,20 @@ const PROBLEMS: Readonly<Record<Problem, string>> = {
   unknown_ride: 'Bu safar topilmadi.',
   impossible_ride: "Server bu safarni qabul qilmadi.",
 };
+
+const RACE_PROBLEMS: Readonly<Record<RaceProblem, string>> = {
+  invalid_request: "So'rov noto'g'ri. Sahifani yangilab ko'ring.",
+  unknown_city: 'Server bu shaharni bilmaydi.',
+  room_not_found: "Bunday xona yo'q. Kodni tekshiring.",
+  room_full: "Xona to'la: 10 ta o'yinchi bor.",
+  race_running: "Bu xonada poyga ketmoqda. Tugagach, qayta urinib ko'ring.",
+  not_host: "Buni faqat xona egasi qila oladi.",
+  server_full: "Server band. Birozdan keyin qayta urinib ko'ring.",
+};
+
+export function raceProblemText(problem: RaceProblem): string {
+  return RACE_PROBLEMS[problem] ?? RACE_PROBLEMS.invalid_request;
+}
 
 export function problemText(problem: Problem): string {
   return PROBLEMS[problem] ?? PROBLEMS.invalid_request;

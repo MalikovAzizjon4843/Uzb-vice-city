@@ -6,7 +6,10 @@ import type { DebugSink, GameContext, GameSystem } from '../contracts/game';
 import { FIXED_DT } from '../contracts/units';
 import type { TaxiLedger } from '../contracts/taxi';
 import type { WeatherKind } from '../contracts/weather';
+import type { RaceApi } from '../contracts/race';
+import type { TrafficApi } from '../contracts/traffic';
 import { createHud } from '../hud';
+import { createRace } from '../race';
 import { createTaxi } from '../taxi';
 import { createTraffic } from '../traffic';
 import { createVehicle } from '../vehicle';
@@ -30,6 +33,8 @@ export interface Game {
   setCar(carId: string): void;
   /** Distance driven on wheels since the game was opened. */
   metresDriven(): number;
+  /** For the connection to the race server. */
+  readonly race: RaceApi;
   dispose(): void;
 }
 
@@ -98,14 +103,18 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     cleanups.push(() => hud.dispose());
     const taxi = createTaxi(ctx, { world, target: vehicle.state, map: hud.map, ledger });
     cleanups.push(() => taxi.dispose());
+    const race = createRace(ctx, { world, vehicle, traffic, taxi, map: hud.map, weather });
+    cleanups.push(() => race.dispose());
     const precipitation = createPrecipitation(ctx);
     cleanups.push(() => precipitation.dispose());
-    const audio = createAudio(ctx, { world, target: vehicle.state, traffic });
+    // Racers sound like any other car, and there is no traffic during a race.
+    const heard: TrafficApi = Object.create(traffic, { cars: { get: () => (race.rivals.length > 0 ? race.rivals : traffic.cars) } });
+    const audio = createAudio(ctx, { world, target: vehicle.state, traffic: heard });
     cleanups.push(() => audio.dispose());
 
     // Order matters: the camera and the HUD read the pose that the vehicle has just interpolated, the HUD
-    // draws the route that the taxi has just set, and rain and sound surround the camera.
-    const systems: readonly GameSystem[] = [vehicle, world, traffic, cameraRig, taxi, hud, precipitation, audio];
+    // draws what the taxi or the race has just put on the map, and rain and sound surround the camera.
+    const systems: readonly GameSystem[] = [vehicle, world, traffic, cameraRig, taxi, race, hud, precipitation, audio];
     const clock = new FixedStepClock(FIXED_DT);
     let last: number | null = null;
     let metres = 0;
@@ -130,7 +139,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     });
     cleanups.push(() => void renderer.setAnimationLoop(null));
 
-    return { setCar: (carId) => vehicle.setCar(carId), metresDriven: () => metres, dispose };
+    return { setCar: (carId) => vehicle.setCar(carId), metresDriven: () => metres, race, dispose };
   } catch (error) {
     dispose();
     throw error;

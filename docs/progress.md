@@ -151,3 +151,21 @@ Not checked yet:
 
 - On a real phone, in Safari and Firefox, and on the owner's computer.
 - The server has not been deployed anywhere.
+
+## Stage 5: online race
+
+Done: circuits in the city files, rooms by list or by link, up to 10 cars, bots, start, gates, order, results and prizes
+decided by the server, and in the game the other cars with names, gates, the way on the minimap and the menu tab.
+Two browsers with two bots drove a whole race against a real server in the sandbox: each saw the other in the right
+place, both got the same results, the prize came into the wallet, and when the host left the guest became the host.
+On the real map a race with nine bots started, was driven for part of a lap and was left again: at most 191 draw calls and
+275 000 triangles. The panels were looked at in 1280x720 and with emulated touch in 844x390, 568x320 and 360x740.
+Every circuit was driven to the end in a simulation on the server only.
+
+Not checked yet:
+
+- Over a real network with delay and loss: all checks were on one machine.
+- With ten people: the most was two, the rest were bots.
+- By a person: whether bots, gates and prizes feel fair.
+- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+- The server has not been deployed, so people can meet only in one local network or on one computer.

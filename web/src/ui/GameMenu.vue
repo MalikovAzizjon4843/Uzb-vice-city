@@ -1,22 +1,32 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import type { Account } from '../account/account';
 import type { Server } from '../account/server';
 import type { CityConfig } from '../contracts/city';
+import type { RaceSession } from '../race/session';
 import AccountTab from './AccountTab.vue';
 import CityTab from './CityTab.vue';
 import GarageTab from './GarageTab.vue';
+import RaceTab from './RaceTab.vue';
 import { money, problemText } from './texts';
 import WalletTab from './WalletTab.vue';
 
-const { account, server, city } = defineProps<{ account: Account; server: Server; city: CityConfig }>();
+const { account, server, city, race, invitation } = defineProps<{
+  account: Account;
+  server: Server;
+  city: CityConfig;
+  race: RaceSession;
+  /** The code of a room from the link that opened the game. */
+  invitation: string | null;
+}>();
 
-type Tab = 'garage' | 'city' | 'wallet' | 'account';
+type Tab = 'garage' | 'race' | 'city' | 'wallet' | 'account';
 const dialog = useTemplateRef('dialog');
 const open = ref(false);
 const tab = ref<Tab>('garage');
 const tabs = computed((): readonly (readonly [Tab, string])[] => [
   ['garage', 'Garaj'],
+  ['race', 'Poyga'],
   ['city', 'Shahar'],
   ...(account.signedIn.value ? ([['wallet', 'Hamyon']] as const) : []),
   ['account', account.signedIn.value ? 'Akkaunt' : 'Kirish'],
@@ -37,8 +47,25 @@ function closed(): void {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
+async function showRace(): Promise<void> {
+  tab.value = 'race';
+  if (!open.value) await show();
+}
+// The menu makes way for the race and comes back with the results.
+watch(race.racing, (racing) => {
+  if (racing) dialog.value?.close();
+  else void showRace();
+});
+watch(race.results, (results) => {
+  if (results?.some((r) => r.prize > 0)) void account.refresh();
+});
+
 const listeners = new AbortController();
 onMounted(() => {
+  if (invitation) {
+    race.join(invitation);
+    void showRace();
+  }
   window.addEventListener(
     'keydown',
     (e) => {
@@ -80,6 +107,7 @@ onBeforeUnmount(() => listeners.abort());
           <button type="button" class="link" @click="account.refresh()">Qayta urinish</button>
         </p>
         <GarageTab v-if="shown === 'garage'" :account="account" :server="server" @sign-in="tab = 'account'" />
+        <RaceTab v-else-if="shown === 'race'" :race="race" :account="account" :city="city" @sign-in="tab = 'account'" />
         <CityTab v-else-if="shown === 'city'" :city="city" />
         <WalletTab v-else-if="shown === 'wallet'" :server="server" />
         <AccountTab v-else :account="account" @signed-in="tab = 'garage'" />

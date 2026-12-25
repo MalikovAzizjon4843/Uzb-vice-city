@@ -6,7 +6,7 @@ export default defineConfig({
   // A missing city file must answer 404 instead of index.html.
   appType: 'mpa',
   // The page and the API have one origin, as in production. Start the server with `npm run server`.
-  server: { proxy: { '/api': 'http://localhost:8080' } },
+  server: { proxy: { '/api': { target: 'http://localhost:8080', ws: true } } },
   plugins: [
     vue(),
     {

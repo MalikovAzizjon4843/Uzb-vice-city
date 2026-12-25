@@ -1,0 +1,149 @@
+.race {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  color: #f9fafb;
+  font: 14px/1.3 system-ui, sans-serif;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.race-top {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+.race-card {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 14px;
+  background: rgb(11 31 38 / 84%);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.race-place {
+  color: #ffc21a;
+  font-size: 32px;
+  line-height: 1;
+}
+.race-of {
+  font-size: 16px;
+}
+.race-lap:not(:empty) {
+  margin-left: 12px;
+}
+.race-time {
+  min-width: 4em;
+  margin-left: 12px;
+  font-size: 20px;
+  font-weight: 650;
+  text-align: right;
+}
+.race-notice {
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: #14532d;
+  font-size: 15px;
+  font-weight: 650;
+  text-align: center;
+}
+.race-notice.alarm {
+  background: #9a3412;
+}
+.race-notice:empty {
+  display: none;
+}
+.race-big {
+  position: absolute;
+  top: 26%;
+  right: 0;
+  left: 0;
+  font-size: clamp(36px, 11vmin, 110px);
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 2px 14px rgb(0 0 0 / 70%);
+}
+.race-order {
+  position: absolute;
+  top: calc(76px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  margin: 0;
+  padding: 8px 14px 8px 34px;
+  border-radius: 12px;
+  background: rgb(11 31 38 / 72%);
+  font-variant-numeric: tabular-nums;
+}
+.race-order:empty {
+  display: none;
+}
+.race-order li::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--color);
+}
+.race-order .me {
+  color: #ffc21a;
+  font-weight: 700;
+}
+
+/* Phones: the HUD has the top left corner, the camera, menu and sound buttons the top right one. */
+.race-touch .race-order {
+  display: none;
+}
+.race-touch .race-top {
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(122px + env(safe-area-inset-right));
+  left: calc(262px + env(safe-area-inset-left));
+  gap: 5px;
+  transform: none;
+}
+.race-touch .race-card {
+  gap: 4px;
+  padding: 6px 10px;
+}
+.race-touch .race-place {
+  font-size: 24px;
+}
+.race-touch .race-time {
+  margin-left: 6px;
+  font-size: 16px;
+}
+.race-touch .race-lap:not(:empty) {
+  margin-left: 6px;
+}
+.race-touch .race-notice {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+@media (orientation: portrait) {
+  .race-touch .race-top {
+    top: calc(176px + env(safe-area-inset-top));
+    /* The menu button is on this height. */
+    right: 68px;
+    left: 14px;
+    justify-items: start;
+  }
+}
+@media (orientation: landscape) and (max-width: 700px) {
+  .race-touch .race-top {
+    top: calc(5px + env(safe-area-inset-top));
+  }
+  /* There is no room for all of it. The place matters most. */
+  .race-touch .race-lap {
+    display: none;
+  }
+}

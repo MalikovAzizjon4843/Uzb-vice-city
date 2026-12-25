@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { createAccount } from '../account/account';
 import { startPlayReport } from '../account/playReport';
 import { createServer } from '../account/server';
@@ -8,6 +8,8 @@ import { brand } from '../config/brand';
 import { selectCity } from '../config/cities';
 import { isWeatherKind } from '../contracts/weather';
 import type { FrameProbe, Game } from '../core/createGame';
+import type { RaceSession } from '../race/session';
+import { createRaceSession } from '../race/session';
 import { createLocalLedger } from '../taxi/localLedger';
 import { CARS } from '../vehicle/cars';
 import GameMenu from './GameMenu.vue';
@@ -21,6 +23,8 @@ const server = createServer();
 const account = createAccount(server);
 const ledger = createTaxiLedger(server, account, createLocalLedger());
 const drivenCar = (): string => account.profile.value?.currentCar ?? CARS[0].id;
+
+const race = shallowRef<RaceSession | null>(null);
 
 let game: Game | null = null;
 let stopReport: (() => void) | null = null;
@@ -43,6 +47,7 @@ onMounted(async () => {
     game = created;
     game.setCar(drivenCar());
     stopReport = startPlayReport(server, account, city.id, () => created.metresDriven());
+    race.value = createRaceSession({ cityId: city.id, game: created.race });
     status.value = 'ready';
   } catch (error) {
     console.error(error);
@@ -50,11 +55,19 @@ onMounted(async () => {
   }
 });
 
-watch(drivenCar, (carId) => game?.setCar(carId));
+watch(drivenCar, (carId) => {
+  game?.setCar(carId);
+  race.value?.carChanged();
+});
+watch(
+  () => account.profile.value?.nickname,
+  () => race.value?.reopen(),
+);
 
 onBeforeUnmount(() => {
   gone = true;
   stopReport?.();
+  race.value?.dispose();
   game?.dispose();
   probe?.dispose();
 });
@@ -71,7 +84,7 @@ onBeforeUnmount(() => {
     <p v-else>O'yin ochilmadi. Sahifani yangilab ko'ring.</p>
   </div>
 
-  <GameMenu v-if="city && status === 'ready'" :city="city" :account="account" :server="server" />
+  <GameMenu v-if="city && race && status === 'ready'" :city="city" :race="race" :invitation="query.get('room')" :account="account" :server="server" />
 
   <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
     © OpenStreetMap contributors
