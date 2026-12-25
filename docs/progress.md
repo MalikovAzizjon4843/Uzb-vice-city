@@ -40,6 +40,10 @@ parks, water, trees and street objects; colliders; shadows; sun, moon, stars and
 Chromium with the sandbox and with a made-up city of 16 dense blocks (about 750 buildings each): 92 to 117
 draw calls and 240 000 to 300 000 triangles without the car. Disposing leaves no geometry, texture or collider.
 
+Checked on the 16 real blocks of the first city: 69 to 143 draw calls and 220 000 to 460 000 triangles in 12
+views of the world alone, at most 101 draw calls and 500 000 triangles in a 24 s drive with traffic and people.
+All 16 blocks can be loaded at once.
+
 Not checked yet:
 
 - FPS on the owner's computer, phones, Safari and Firefox.
