@@ -22,7 +22,9 @@ const FROM_KERB = 1.7;
 const TIME_FACTOR = 1.5;
 const TIME_EXTRA = 20;
 const TRIES = 60;
-/** Searches of the whole map for one order. */
+/** Metres by road to a passenger that are always fine. One-way streets can make a short distance long. */
+const GOOD_PICKUP_WAY = 800;
+/** Passengers and destinations to try for one order. Each needs a search of the whole map. */
 const MAX_SEARCHES = 4;
 
 const NAMES = [...PASSENGERS.keys()];
@@ -41,18 +43,26 @@ export interface OrderRequest {
   readonly link: Link;
   readonly x: number;
   readonly z: number;
+  /** Compass heading of the car, or null when it does not matter. */
+  readonly heading: number | null;
   /** See `rateFor`. */
   readonly rate: number;
   readonly random: () => number;
 }
 
 /** Null when no passenger can be reached from here. */
-export function planOrder({ map, cityId, link, x, z, rate, random }: OrderRequest): PlannedOrder | null {
-  for (let search = 0; search < MAX_SEARCHES; search++) {
+export function planOrder({ map, cityId, link, x, z, heading, rate, random }: OrderRequest): PlannedOrder | null {
+  let nearest: { readonly from: Stop; readonly toPickup: RouteField; readonly way: number } | null = null;
+  for (let search = 0; search < MAX_SEARCHES && !(nearest && nearest.way <= GOOD_PICKUP_WAY); search++) {
     const from = pickStop(map, random, x, z, PICKUP_NEAR, PICKUP_FAR);
     if (!from) return null;
     const toPickup = new RouteField(map, from.target);
-    if (!toPickup.routeFrom(link, x, z)) continue;
+    const way = toPickup.routeFrom(link, x, z, heading)?.distance ?? Infinity;
+    if (way < (nearest?.way ?? Infinity)) nearest = { from, toPickup, way };
+  }
+  if (!nearest) return null;
+  const { from, toPickup } = nearest;
+  for (let search = 0; search < MAX_SEARCHES; search++) {
     // From the destination there must be a way back, or the car could end in a street without an exit.
     const to = pickStop(map, random, from.stop.x, from.stop.z, TRIP_SHORT, TRIP_LONG, (l) => toPickup.reaches(l));
     if (!to) continue;
@@ -81,10 +91,15 @@ function rideId(random: () => number): string {
   return Array.from({ length: 4 }, () => Math.floor(random() * 2 ** 32).toString(16).padStart(8, '0')).join('');
 }
 
+interface Stop {
+  readonly stop: RideStop;
+  readonly target: RouteTarget;
+}
+
 /** A random stop between two distances from a place. */
 function pickStop(
   map: RoadMap, random: () => number, x: number, z: number, near: number, far: number, accept: (link: Link) => boolean = () => true,
-): { readonly stop: RideStop; readonly target: RouteTarget } | null {
+): Stop | null {
   const inReach = (link: Link): boolean => {
     if (!isStopStreet(link)) return false;
     const { x: mx, z: mz } = placeOn(link, link.length / 2);

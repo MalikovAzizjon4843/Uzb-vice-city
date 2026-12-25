@@ -6,6 +6,8 @@ import type { DebugSink, GameContext, GameSystem } from '../contracts/game';
 import { FIXED_DT } from '../contracts/units';
 import type { WeatherKind } from '../contracts/weather';
 import { createHud } from '../hud';
+import { createTaxi } from '../taxi';
+import { createLocalLedger } from '../taxi/localLedger';
 import { createTraffic } from '../traffic';
 import { createVehicle } from '../vehicle';
 import { createPrecipitation } from '../weather/precipitation';
@@ -92,14 +94,16 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     cameraRig.snap();
     const hud = createHud(ctx, { world, target: vehicle.state });
     cleanups.push(() => hud.dispose());
+    const taxi = createTaxi(ctx, { world, target: vehicle.state, map: hud.map, ledger: createLocalLedger() });
+    cleanups.push(() => taxi.dispose());
     const precipitation = createPrecipitation(ctx);
     cleanups.push(() => precipitation.dispose());
     const audio = createAudio(ctx, { world, target: vehicle.state, traffic });
     cleanups.push(() => audio.dispose());
 
-    // Order matters: the camera and the HUD read the pose that the vehicle has just interpolated, and rain and
-    // sound surround the camera.
-    const systems: readonly GameSystem[] = [vehicle, world, traffic, cameraRig, hud, precipitation, audio];
+    // Order matters: the camera and the HUD read the pose that the vehicle has just interpolated, the HUD
+    // draws the route that the taxi has just set, and rain and sound surround the camera.
+    const systems: readonly GameSystem[] = [vehicle, world, traffic, cameraRig, taxi, hud, precipitation, audio];
     const clock = new FixedStepClock(FIXED_DT);
     let last: number | null = null;
     let metres = 0;

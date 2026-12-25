@@ -5,7 +5,7 @@
 | 0. Foundation | done |
 | 1. Driving: converter, world, vehicle and camera, then HUD and minimap | next |
 | 2. City life: traffic, signals, pedestrians, weather, sound | in progress |
-| 3. Taxi | |
+| 3. Taxi | done, see what is not checked |
 | 4. Backend: accounts, garage, wallet | in progress |
 | 5. Online race | |
 | 6. Second city | |
@@ -115,6 +115,19 @@ Not checked yet:
 
 - FPS on the owner's computer, phones, Safari and Firefox.
 - On real blocks only three junctions were looked at, by day and night. The simulation runs on the whole city.
+
+## Stage 3: taxi
+
+Done: orders from passengers nearby, the way to them and to the destination as a line on the minimap with the next
+turn, a marker at the stop, the passenger who gets in and out, fare, tip, stars, rating, and the money kept in the
+browser. Checked with a bot that drove complete rides in Chromium in the
+sandbox and in the real city, at 1280x720; the panel also with emulated touch at 844x390, 568x320 and 360x740.
+
+Not checked yet:
+
+- By a person: whether fares, times and stars feel fair.
+- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+- Offers and rides make no sound of their own.
 
 ## Stage 4: accounts, garage and wallet
 

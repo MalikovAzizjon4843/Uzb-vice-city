@@ -18,7 +18,10 @@ const DROPOFF_COLOR = 0x4ade80;
 /** After the traffic's road paint, see docs/spec.md. */
 const RING_ORDER = -5;
 const BEAM_HEIGHT = 26;
-const BEAM_OPACITY = 0.5;
+/** The light shows the way from afar and gets out of the view close by, at these distances in metres. */
+const BEAM_OPACITY = 0.45;
+const BEAM_NEAR = 12;
+const BEAM_FAR = 90;
 /** Metres from the stop to where the passenger waits: over the kerb, on the pavement. */
 const TO_PAVEMENT = 2.9;
 /** From the middle of the car to its right door. */
@@ -30,7 +33,7 @@ export class TaxiView {
   readonly #root = new Group();
   readonly #ringMaterial = new MeshBasicMaterial({ depthTest: false, depthWrite: false });
   readonly #beamMaterial = new MeshBasicMaterial({
-    vertexColors: true, transparent: true, opacity: BEAM_OPACITY, depthWrite: false, side: DoubleSide,
+    vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide,
   });
   readonly #signMaterial = new MeshLambertMaterial({ vertexColors: true, emissive: 0x332600 });
   readonly #ring = new Mesh(new RingGeometry(STOP_RADIUS * 0.42, STOP_RADIUS * 0.5, 40).rotateX(-Math.PI / 2), this.#ringMaterial);
@@ -70,6 +73,9 @@ export class TaxiView {
       const color = phase.kind === 'ride' ? DROPOFF_COLOR : PICKUP_COLOR;
       this.#ringMaterial.color.set(color);
       this.#beamMaterial.color.set(color);
+      const distance = Math.hypot(stop.x - car.position.x, stop.z - car.position.z);
+      const share = Math.min(1, Math.max(0, (distance - BEAM_NEAR) / (BEAM_FAR - BEAM_NEAR)));
+      this.#beamMaterial.opacity = BEAM_OPACITY * (0.2 + 0.8 * share);
     }
     this.#people.update(this.#placePerson(dt, phase, car) ? [this.#person] : [], 1);
   }

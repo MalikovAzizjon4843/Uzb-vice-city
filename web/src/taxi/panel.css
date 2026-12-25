@@ -137,8 +137,17 @@
 }
 /* Small phones on their side: only what the driver needs. */
 @media (orientation: landscape) and (max-width: 700px) {
+  .taxi-touch {
+    top: calc(5px + env(safe-area-inset-top));
+    gap: 4px;
+  }
+  /* No height for a third line above the driving buttons. */
+  .taxi-touch .taxi-card:has(.taxi-alert:not([hidden])) .taxi-detail {
+    display: none;
+  }
   .taxi-touch .taxi-card {
     column-gap: 6px;
+    padding-block: 5px;
     font-size: 12px;
   }
   .taxi-touch .taxi-title,

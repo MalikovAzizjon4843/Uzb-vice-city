@@ -137,7 +137,7 @@ describe.each(cityIds)('orders in %s', (id) => {
     for (let i = 0; i < 60; i++) {
       const link = map.links[Math.floor(random() * map.links.length)]!;
       const { x, z } = placeOn(link, link.length / 2);
-      const planned = planOrder({ map, cityId: id, link, x, z, rate: 100, random });
+      const planned = planOrder({ map, cityId: id, link, x, z, heading: null, rate: 100, random });
       if (!planned) continue;
       found++;
       const { order: o, toPickup, toDropoff } = planned;
@@ -220,6 +220,24 @@ describe('a shift', () => {
     expect(shift.phase.kind).toBe('searching');
   });
 
+  it('keeps the route while the closest road is another one, and changes it when the car leaves', () => {
+    const { shift, run, car } = start();
+    shift.start();
+    run(10, until(shift, 'offer'));
+    shift.accept();
+    run(300, () => shift.route!.turn !== null && shift.route!.turn.distance < 5 && shift.route!.turn.distance > 1);
+    const { links, points } = shift.route!;
+    // Beside the junction, closer to the street that goes straight on than to the one of the route.
+    car.position.x = points[2]! + Math.sin(car.heading) * 4;
+    car.position.z = points[3]! - Math.cos(car.heading) * 4;
+    for (let i = 0; i < 6; i++) shift.update(0.05);
+    expect(links).toContain(shift.route!.links[0]);
+    car.position.x += Math.sin(car.heading) * 30;
+    car.position.z -= Math.cos(car.heading) * 30;
+    for (let i = 0; i < 6; i++) shift.update(0.05);
+    expect(links).not.toContain(shift.route!.links[0]);
+  });
+
   it('withdraws an offer without an answer and lets a passenger give up', () => {
     const { shift, run, car } = start();
     shift.start();
@@ -238,12 +256,14 @@ describe('a shift', () => {
 
   it('abandons the ride when work ends with a passenger, and survives a ledger that fails', async () => {
     const finish = vi.fn(() => Promise.reject(new Error('offline')));
+    const begin = vi.fn();
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { shift, run } = start({ account: { money: 0, rides: 0, rating: null }, finish });
+    const { shift, run } = start({ account: { money: 0, rides: 0, rating: null }, begin, finish });
     shift.start();
     run(10, until(shift, 'offer'));
     shift.accept();
     run(300, until(shift, 'ride'));
+    expect(begin).toHaveBeenCalledTimes(1);
     shift.cancel();
     expect(finish).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'abandoned' }));
     await vi.waitFor(() => expect(shift.phase).toMatchObject({ kind: 'receipt', receipt: null }));

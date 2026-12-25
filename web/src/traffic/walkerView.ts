@@ -39,6 +39,9 @@ function person(dress: boolean): BufferGeometry {
   return merge(parts);
 }
 
+/** What it takes to draw a person. */
+export type DrawnWalker = Pick<Walker, 'before' | 'now' | 'look' | 'vx' | 'vz'>;
+
 export class WalkerView {
   readonly #scene: Scene;
   readonly #material = walkerMaterial();
@@ -71,7 +74,7 @@ export class WalkerView {
     });
   }
 
-  update(walkers: readonly Walker[], alpha: number): void {
+  update(walkers: readonly DrawnWalker[], alpha: number): void {
     const counts = [0, 0];
     for (const { before: a, now: b, look, vx, vz } of walkers) {
       const mix = (from: number, to: number): number => from + (to - from) * alpha;

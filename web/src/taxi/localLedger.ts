@@ -22,6 +22,7 @@ export function createLocalLedger(storage: () => Pick<Storage, 'getItem' | 'setI
       const { money, rides, stars } = saved;
       return { money, rides, rating: stars.length > 0 ? stars.reduce((a, b) => a + b, 0) / stars.length : null };
     },
+    begin: () => {},
     finish(report: RideReport): Promise<RideReceipt> {
       if (report.order.id === lastRide) return Promise.reject(new Error(`Ride ${lastRide} is already booked`));
       lastRide = report.order.id;

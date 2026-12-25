@@ -123,7 +123,7 @@ function receiptText({ report, receipt }: Extract<Phase, { kind: 'receipt' }>, a
 function guide(route: Route | null, street: string, distanceToStop: number): Pick<PanelText, 'detail' | 'turn'> {
   const turn = route?.turn ?? null;
   const total = meters(route?.distance ?? distanceToStop);
-  if (turn) return { turn: turn.kind, detail: `${meters(turn.distance)} · manzilgacha ${total}` };
+  if (turn) return { turn: turn.kind, detail: `${meters(turn.distance)} · jami ${total}` };
   return { turn: null, detail: street ? `${total} · ${street}` : total };
 }
 

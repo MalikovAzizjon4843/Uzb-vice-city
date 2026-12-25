@@ -1,5 +1,6 @@
 import type { RideReceipt, RideReport, RideStop, TaxiLedger } from '../contracts/taxi';
 import type { Link, RoadMap } from '../navigation/roadMap';
+import { alongLink, placeOn } from '../navigation/roadMap';
 import type { Route } from '../navigation/routeField';
 import { RouteField } from '../navigation/routeField';
 import type { PlannedOrder } from './orders';
@@ -25,6 +26,10 @@ const RECEIPT_SECONDS = 12;
 /** Seconds between looks at the road under the car, and between new searches of the map. */
 const LOCATE_INTERVAL = 0.25;
 const SEARCH_INTERVAL = 2;
+
+/** The car is on its route while it is this close to the carriageway, for this many metres ahead. */
+const ON_ROUTE = 5;
+const ON_ROUTE_AHEAD = 60;
 
 export type Notice = 'nobody' | 'left' | null;
 
@@ -149,7 +154,10 @@ export class Shift {
         p.left -= dt;
         // The car drove off while the passenger was still walking to it.
         if (!standing) this.#phase = { kind: 'pickup', planned: p.planned, stood: 0, patience: p.patience };
-        else if (p.left <= 0) this.#enter({ kind: 'ride', planned: p.planned, meter: new RideMeter(car), stood: 0 }, p.planned.toDropoff);
+        else if (p.left <= 0) {
+          this.#enter({ kind: 'ride', planned: p.planned, meter: new RideMeter(car), stood: 0 }, p.planned.toDropoff);
+          this.#deps.ledger.begin(p.planned.order);
+        }
         break;
       case 'ride':
         p.meter.update(dt, car, this.#speedLimit);
@@ -177,7 +185,7 @@ export class Shift {
   #offer(): void {
     const { map, cityId, car, random } = this.#deps;
     const { x, z } = car.position;
-    const planned = this.#link && planOrder({ map, cityId, link: this.#link, x, z, rate: this.#deps.rate(), random });
+    const planned = this.#link && planOrder({ map, cityId, link: this.#link, x, z, heading: car.heading, rate: this.#deps.rate(), random });
     const pickup = planned && planned.toPickup.routeFrom(this.#link!, x, z, car.heading);
     if (pickup) this.#enter({ kind: 'offer', planned, pickup, left: OFFER_SECONDS });
     else this.#enter({ kind: 'searching', left: SEARCH_AGAIN, notice: 'nobody' });
@@ -198,6 +206,30 @@ export class Shift {
     );
   }
 
+  /**
+   * The link of the current route that the car is on. At a fork the closest road is often the wrong branch, and the
+   * route would change just before the turn.
+   */
+  #linkOnRoute(): Link | null {
+    const { position, heading } = this.#deps.car;
+    let best: Link | null = null;
+    let least = ON_ROUTE;
+    let ahead = -ON_ROUTE_AHEAD;
+    for (const link of this.#route?.links ?? []) {
+      const along = alongLink(link, position.x, position.z);
+      const p = placeOn(link, along);
+      const beside = Math.hypot(p.x - position.x, p.z - position.z) - link.road.width / 2;
+      const facing = p.dx * Math.sin(heading) - p.dz * Math.cos(heading) > 0;
+      if (facing && beside < least) {
+        least = beside;
+        best = link;
+      }
+      ahead += link.length;
+      if (ahead > 0) break;
+    }
+    return best;
+  }
+
   #locate(): void {
     const { car, map } = this.#deps;
     const { x, z } = car.position;
@@ -205,7 +237,8 @@ export class Shift {
     this.#link = place?.link ?? null;
     this.#speedLimit = place?.speedLimit ?? 0;
     if (!place || !this.#field) return;
-    let route = this.#field.routeFrom(place.link, x, z, car.heading);
+    const kept = this.#linkOnRoute();
+    let route = this.#field.routeFrom(kept ?? place.link, x, z, car.heading);
     if (!route && this.#untilSearch <= 0) {
       // The road came with a block that was loaded after the search.
       this.#untilSearch = SEARCH_INTERVAL;
