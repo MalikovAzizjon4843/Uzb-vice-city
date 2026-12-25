@@ -1,9 +1,10 @@
 import type { BlockIndex } from '../../contracts/geo';
-import type { Road } from '../../contracts/block';
+import type { MapPoint, Road } from '../../contracts/block';
 
 /** Everything the worker makes from one block file. Coordinates are block-local metres. */
 export interface BlockPayload extends BlockIndex {
   readonly roads: readonly Road[];
+  readonly points: readonly MapPoint[];
   /** Ground cover and pavements, then carriageways with markings. Drawn in this order, without depth. */
   readonly ground: MeshData | null;
   readonly asphalt: MeshData | null;

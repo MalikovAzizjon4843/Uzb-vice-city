@@ -63,7 +63,7 @@ export const createWorld: CreateWorld = async (ctx) => {
       view.update(focus.x, focus.z);
       view.show();
       done = true;
-      return { bx: payload.bx, bz: payload.bz, roads: payload.roads, view, colliders, index, surface: payload.surface };
+      return { bx: payload.bx, bz: payload.bz, roads: payload.roads, points: payload.points, view, colliders, index, surface: payload.surface };
     } finally {
       if (!done) {
         view?.dispose();

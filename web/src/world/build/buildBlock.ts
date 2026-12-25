@@ -28,6 +28,7 @@ export function buildBlock(block: BlockData): BlockPayload {
     bx: block.bx,
     bz: block.bz,
     roads: block.roads,
+    points: block.points,
     ...buildGround(block),
     cells: cells.map((c, i) => ({ near: c.near.finish(), far: c.far.finish(), trees: trees[i] ?? null })),
     props,

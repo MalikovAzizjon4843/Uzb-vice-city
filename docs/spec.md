@@ -157,7 +157,8 @@ frame   world.setFocus -> update: vehicle, world, camera, hud -> render
   all put the car back on `nearestRoad`, or at its last start when there is none.
 - Camera modes are `chase`, `hood` and `orbit`. Chase and orbit stop at colliders of the `Building` group.
 - Touch controls take the bottom corners and the camera button the top right one, on touch screens only.
-- Minimap and traffic read roads from `world.loadedBlocks`.
+- Minimap and traffic read roads from `world.loadedBlocks`, which also has the block's points.
+- `web/src/contracts/traffic.ts` is what other modules may read about other cars and pedestrians.
 - The HUD is plain DOM, not Vue, because it changes every frame. It takes no pointer events. With a mouse the
   map is bottom left and the speed bottom right; after the first touch both move to the top left.
 - The minimap turns with the car and draws each nearby block once into a tile, at most one tile per frame.

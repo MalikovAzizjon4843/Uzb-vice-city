@@ -1,5 +1,5 @@
 import type { BlockIndex } from './geo';
-import type { Road } from './block';
+import type { MapPoint, Road } from './block';
 import type { GameContext, GameSystem } from './game';
 import type { SpawnPoint } from './manifest';
 
@@ -20,7 +20,7 @@ export interface WorldApi extends GameSystem {
   /** Closest drivable road among loaded blocks, or null when none is within `maxDistance`. */
   nearestRoad(x: number, z: number, maxDistance: number): RoadHit | null;
 
-  /** Loaded blocks with their roads in block-local metres, for the minimap and traffic. */
+  /** Loaded blocks with their roads and points in block-local metres, for the minimap and traffic. */
   readonly loadedBlocks: ReadonlyMap<string, LoadedBlock>;
 
   /** Called after a block appears in or leaves `loadedBlocks`. Returns the unsubscribe function. */
@@ -37,6 +37,8 @@ export type CreateWorld = (ctx: GameContext) => Promise<WorldApi>;
 
 export interface LoadedBlock extends BlockIndex {
   readonly roads: readonly Road[];
+  /** Signals, crossings and street objects, block-local like the roads. */
+  readonly points: readonly MapPoint[];
 }
 
 export function blockKey({ bx, bz }: BlockIndex): string {
