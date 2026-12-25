@@ -91,11 +91,14 @@ Checked in Chromium with the sandbox: pictures of rain and storm by day and at n
 at 568x320 with emulated touch, an offline recording of every sound, and 40 s
 among traffic, parked and driving in a storm: passing cars, horns and hits sound and nothing clips.
 
+On the real city blocks a storm and clear weather were run for 30 s each: rain, thunder, passing cars and hits work,
+with 121 draw calls and 503 000 triangles at the end of the storm run.
+
 Not checked yet:
 
 - By ear. The balance and character of the sounds were only measured.
 - A scream in the running game: none happened during the check.
-- On real city blocks, on a real phone, in Safari and Firefox, and FPS on the owner's computer.
+- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
 
 ## Stage 2: traffic, signals and pedestrians
 
