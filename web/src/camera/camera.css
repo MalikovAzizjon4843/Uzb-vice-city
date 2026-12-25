@@ -1,0 +1,19 @@
+.camera-button {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  z-index: 6;
+  min-width: 80px;
+  height: 44px;
+  border: 2px solid rgb(255 255 255 / 55%);
+  border-radius: 14px;
+  background: rgb(11 18 32 / 45%);
+  color: #f9fafb;
+  font: 600 14px/1 system-ui, sans-serif;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.camera-button[hidden] {
+  display: none;
+}

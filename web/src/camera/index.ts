@@ -1,24 +1,31 @@
-import { Vector3 } from 'three';
-import type { CameraMode, CreateCamera } from '../contracts/camera';
+import type { CreateCamera } from '../contracts/camera';
+import { CAMERA_MODES } from '../contracts/camera';
+import { createCameraInput } from './cameraInput';
+import { CameraRig } from './cameraRig';
+import { createWallCheck } from './wallCheck';
 
-/** PLACEHOLDER for stage 1C: a fixed offset behind the target, the same in every mode. */
-export const createCamera: CreateCamera = ({ camera }, { target }) => {
-  const offset = new Vector3();
-  let mode: CameraMode = 'chase';
-  const place = (): void => {
-    offset.set(0, 4, 10).applyQuaternion(target.quaternion);
-    camera.position.copy(target.position).add(offset);
-    camera.lookAt(target.position);
-  };
+export const createCamera: CreateCamera = ({ camera, renderer, physics, rapier }, { target }) => {
+  const rig = new CameraRig(camera, target, createWallCheck(rapier, physics));
+  const input = createCameraInput(renderer.domElement, {
+    next: () => rig.setMode(CAMERA_MODES[(CAMERA_MODES.indexOf(rig.mode) + 1) % CAMERA_MODES.length]!),
+    orbit: (yaw, pitch) => {
+      if (rig.mode === 'orbit') rig.orbitBy(yaw, pitch);
+    },
+    zoom: (factor) => {
+      if (rig.mode === 'orbit') rig.zoomBy(factor);
+    },
+  });
+
   return {
     get mode() {
-      return mode;
+      return rig.mode;
     },
-    setMode(next) {
-      mode = next;
+    setMode: (mode) => rig.setMode(mode),
+    snap: () => rig.snap(),
+    update: (frameDt) => rig.update(frameDt),
+    dispose() {
+      input.dispose();
+      rig.restore();
     },
-    snap: place,
-    update: place,
-    dispose: () => {},
   };
 };
