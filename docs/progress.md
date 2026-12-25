@@ -43,3 +43,14 @@ draw calls and 240 000 to 300 000 triangles without the car. Disposing leaves no
 Not checked yet:
 
 - FPS on the owner's computer, phones, Safari and Firefox.
+
+## Stage 1D: HUD and minimap
+
+Done: speed, gear, speed limit with a warning, game clock, street name, and a round minimap that turns with the
+car and zooms out with speed. Checked in Chromium with the sandbox at 1280x720 and with emulated touch at
+844x390, 568x320 and 360x740: nothing overlaps the driving buttons or the map credit.
+
+Not checked yet:
+
+- On real city blocks: long street names, and the time to draw the tile of a dense block.
+- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
