@@ -6,5 +6,18 @@
   "center": { "lat": 40, "lon": 65 },
   "bounds": { "minX": -512, "minZ": -512, "maxX": 512, "maxZ": 512 },
   "spawns": [{ "id": "markaz", "name": "Markaz", "lat": 40, "lon": 65 }],
-  "races": []
+  "races": [
+    {
+      "id": "halqa",
+      "name": "Sinov halqasi",
+      "laps": 2,
+      "checkpoints": [
+        { "lat": 40.00000, "lon": 65.00075 },
+        { "lat": 40.00173, "lon": 65.00293 },
+        { "lat": 40.00000, "lon": 65.00375 },
+        { "lat": 39.99827, "lon": 65.00234 },
+        { "lat": 39.99865, "lon": 65.00075 }
+      ]
+    }
+  ]
 }

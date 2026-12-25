@@ -10,6 +10,9 @@ info:
     otherwise the answer is 403 `foreign_request`: that keeps other sites from acting for a player.
 
     Money is whole so'm. Only the server decides about it.
+
+    Online races use a WebSocket at /api/race, which OpenAPI cannot describe as a path. Each text frame is one JSON
+    object: RaceClientMessage to the server, RaceServerMessage back. The rules are in docs/spec.md, section 10.
 paths:
   /api/account:
     post:
@@ -227,8 +230,8 @@ components:
         id: { type: integer }
         amount: { type: integer, description: Negative when money was spent. }
         balanceAfter: { type: integer, minimum: 0 }
-        kind: { type: string, enum: [car, taxi] }
-        subject: { type: string, description: The car id or the ride id. }
+        kind: { type: string, enum: [car, taxi, race] }
+        subject: { type: string, description: 'The car id, the ride id or the id of one run of a race.' }
         createdAt: { type: string, format: date-time }
     Play:
       type: object
@@ -301,3 +304,298 @@ components:
             - not_enough_money
             - unknown_ride
             - impossible_ride
+    # Online race. Times are milliseconds since 1970 by the server's clock, places are world metres.
+    RaceClientMessage:
+      oneOf:
+        - { $ref: '#/components/schemas/RaceHello' }
+        - { $ref: '#/components/schemas/RaceCreate' }
+        - { $ref: '#/components/schemas/RaceJoin' }
+        - { $ref: '#/components/schemas/RaceSettings' }
+        - { $ref: '#/components/schemas/RaceLeave' }
+        - { $ref: '#/components/schemas/RaceBegin' }
+        - { $ref: '#/components/schemas/RaceCarChanged' }
+        - { $ref: '#/components/schemas/RacePing' }
+        - { $ref: '#/components/schemas/RaceState' }
+      discriminator:
+        propertyName: type
+        mapping:
+          hello: '#/components/schemas/RaceHello'
+          create: '#/components/schemas/RaceCreate'
+          join: '#/components/schemas/RaceJoin'
+          settings: '#/components/schemas/RaceSettings'
+          leave: '#/components/schemas/RaceLeave'
+          begin: '#/components/schemas/RaceBegin'
+          car: '#/components/schemas/RaceCarChanged'
+          ping: '#/components/schemas/RacePing'
+          state: '#/components/schemas/RaceState'
+    RaceHello:
+      type: object
+      description: "The first message. Answered with the lobby of the city."
+      additionalProperties: false
+      required: [type, cityId]
+      properties:
+        type: { type: string, const: hello }
+        cityId: { type: string }
+    RaceCreate:
+      type: object
+      additionalProperties: false
+      required: [type, raceId, bots, open]
+      properties:
+        type: { type: string, const: create }
+        raceId: { type: string }
+        bots: { type: integer, minimum: 0, maximum: 9, description: 'Wanted number of bots. Players come first when there is no room for both.' }
+        open: { type: boolean, description: "Listed for everybody. Otherwise only the code leads in." }
+    RaceJoin:
+      type: object
+      additionalProperties: false
+      required: [type, code]
+      properties:
+        type: { type: string, const: join }
+        code: { type: string }
+    RaceSettings:
+      type: object
+      description: "Only from the host."
+      additionalProperties: false
+      required: [type, raceId, bots, open]
+      properties:
+        type: { type: string, const: settings }
+        raceId: { type: string }
+        bots: { type: integer, minimum: 0, maximum: 9, description: 'Wanted number of bots. Players come first when there is no room for both.' }
+        open: { type: boolean, description: "Listed for everybody. Otherwise only the code leads in." }
+    RaceLeave:
+      type: object
+      description: "Leaves the room, also in the middle of a race."
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: { type: string, const: leave }
+    RaceBegin:
+      type: object
+      description: "Starts the race. Only from the host."
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: { type: string, const: begin }
+    RaceCarChanged:
+      type: object
+      description: "The player's current car has changed and the server should look it up again."
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: { type: string, const: car }
+    RacePing:
+      type: object
+      description: "`at` is the sender's own clock and comes back unchanged."
+      additionalProperties: false
+      required: [type, at]
+      properties:
+        type: { type: string, const: ping }
+        at: { type: number }
+    RaceState:
+      type: object
+      description: "Where the player is, about 15 times a second during a race."
+      additionalProperties: false
+      required: [type, at, x, z, heading, speed, steer]
+      properties:
+        type: { type: string, const: state }
+        at: { type: number, description: "The server's time of this place as the client knows it." }
+        x: { type: number }
+        z: { type: number }
+        heading: { type: number }
+        speed: { type: number }
+        steer: { type: number }
+    RaceServerMessage:
+      oneOf:
+        - { $ref: '#/components/schemas/RaceLobby' }
+        - { $ref: '#/components/schemas/RaceRoom' }
+        - { $ref: '#/components/schemas/RaceStart' }
+        - { $ref: '#/components/schemas/RacePositions' }
+        - { $ref: '#/components/schemas/RaceClosing' }
+        - { $ref: '#/components/schemas/RaceResults' }
+        - { $ref: '#/components/schemas/RaceMoved' }
+        - { $ref: '#/components/schemas/RacePong' }
+        - { $ref: '#/components/schemas/RaceProblem' }
+      discriminator:
+        propertyName: type
+        mapping:
+          lobby: '#/components/schemas/RaceLobby'
+          room: '#/components/schemas/RaceRoom'
+          start: '#/components/schemas/RaceStart'
+          positions: '#/components/schemas/RacePositions'
+          closing: '#/components/schemas/RaceClosing'
+          results: '#/components/schemas/RaceResults'
+          moved: '#/components/schemas/RaceMoved'
+          pong: '#/components/schemas/RacePong'
+          problem: '#/components/schemas/RaceProblem'
+    RaceLobby:
+      type: object
+      description: "The player is in no room. Sent again when a room changes."
+      additionalProperties: false
+      required: [type, cityId, name, races, rooms]
+      properties:
+        type: { type: string, const: lobby }
+        cityId: { type: string }
+        name: { type: string, description: "What others see. The nickname or a made-up guest name." }
+        races: { type: array, items: { $ref: '#/components/schemas/RaceInfo' } }
+        rooms: { type: array, items: { $ref: '#/components/schemas/RaceRoomInfo' } }
+    RaceInfo:
+      type: object
+      additionalProperties: false
+      required: [id, name, laps, length]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        laps: { type: integer }
+        length: { type: number, description: 'Metres of the whole race, all laps.' }
+    RaceRoomInfo:
+      type: object
+      additionalProperties: false
+      required: [code, raceId, host, players, running]
+      properties:
+        code: { type: string }
+        raceId: { type: string }
+        host: { type: string }
+        players: { type: integer }
+        running: { type: boolean }
+    RaceRoom:
+      type: object
+      additionalProperties: false
+      required: [type, code, you, host, raceId, bots, open, running, racers]
+      properties:
+        type: { type: string, const: room }
+        code: { type: string }
+        you: { type: integer }
+        host: { type: integer }
+        raceId: { type: string }
+        bots: { type: integer, minimum: 0, maximum: 9, description: 'Wanted number of bots. Players come first when there is no room for both.' }
+        open: { type: boolean, description: "Listed for everybody. Otherwise only the code leads in." }
+        running: { type: boolean }
+        racers: { type: array, items: { $ref: '#/components/schemas/Racer' } }
+    Racer:
+      type: object
+      additionalProperties: false
+      required: [id, name, carId, bot]
+      properties:
+        id: { type: integer, description: "Unique in the room." }
+        name: { type: string }
+        carId: { type: string }
+        bot: { type: boolean }
+    RaceStart:
+      type: object
+      description: "Everybody goes to the start. `grid` has a place for each of `racers`, in the same order."
+      additionalProperties: false
+      required: [type, route, startsAt, weather, hour, racers, grid]
+      properties:
+        type: { type: string, const: start }
+        route: { $ref: '#/components/schemas/RaceRoute' }
+        startsAt: { type: number }
+        weather: { type: string, enum: [clear, cloudy, rain, storm, fog, dust] }
+        hour: { type: number, description: "Time of day in the game at the start." }
+        racers: { type: array, items: { $ref: '#/components/schemas/Racer' } }
+        grid: { type: array, items: { $ref: '#/components/schemas/RacePlace' } }
+    RacePlace:
+      type: object
+      additionalProperties: false
+      required: [x, z, heading]
+      properties:
+        x: { type: number }
+        z: { type: number }
+        heading: { type: number }
+    RacePositions:
+      type: object
+      description: "The leader comes first. Cars that have left are missing."
+      additionalProperties: false
+      required: [type, cars]
+      properties:
+        type: { type: string, const: positions }
+        cars: { type: array, items: { $ref: '#/components/schemas/RaceCarPosition' } }
+    RaceCarPosition:
+      type: object
+      additionalProperties: false
+      required: [id, at, x, z, heading, speed, steer, passed, finished]
+      properties:
+        id: { type: integer }
+        at: { type: number }
+        x: { type: number }
+        z: { type: number }
+        heading: { type: number }
+        speed: { type: number }
+        steer: { type: number }
+        passed: { type: integer, description: "Gates passed since the start." }
+        finished: { type: boolean }
+    RaceClosing:
+      type: object
+      description: "Somebody has finished. Whoever is still driving at `at` gets no time."
+      additionalProperties: false
+      required: [type, at]
+      properties:
+        type: { type: string, const: closing }
+        at: { type: number }
+    RaceResults:
+      type: object
+      description: "The race is over and the room waits for the next one. In order of place."
+      additionalProperties: false
+      required: [type, entries]
+      properties:
+        type: { type: string, const: results }
+        entries: { type: array, items: { $ref: '#/components/schemas/RaceResult' } }
+    RaceResult:
+      type: object
+      additionalProperties: false
+      required: [id, name, carId, bot, millis, prize]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        carId: { type: string }
+        bot: { type: boolean }
+        millis: { type: [integer, 'null'], description: "Null for who did not finish." }
+        prize: { type: integer, description: "Paid to the wallet. 0 for guests and bots." }
+    RaceMoved:
+      type: object
+      description: "The last state was impossible. The car has to go back here."
+      additionalProperties: false
+      required: [type, x, z, heading]
+      properties:
+        type: { type: string, const: moved }
+        x: { type: number }
+        z: { type: number }
+        heading: { type: number }
+    RacePong:
+      type: object
+      additionalProperties: false
+      required: [type, at, now]
+      properties:
+        type: { type: string, const: pong }
+        at: { type: number }
+        now: { type: number }
+    RaceProblem:
+      type: object
+      description: "The last request was refused."
+      additionalProperties: false
+      required: [type, code]
+      properties:
+        type: { type: string, const: problem }
+        code: { type: string, enum: [invalid_request, unknown_city, room_not_found, room_full, race_running, not_host, server_full] }
+    RaceRoute:
+      type: object
+      description: "A circuit made from cities/{cityId}.json by `npm run routes`."
+      additionalProperties: false
+      required: [id, name, laps, length, line, gates]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        laps: { type: integer }
+        length: { type: number, description: "Metres of one lap." }
+        line: { type: array, items: { type: number }, description: 'x, z and half the width of the road for each point, about 4 m apart. The last point is followed by the first one.' }
+        gates: { type: array, items: { $ref: '#/components/schemas/RaceGate' } }
+    RaceGate:
+      type: object
+      description: "It counts when a car crosses the line between its posts in the direction of the race."
+      additionalProperties: false
+      required: [s, x, z, heading, halfWidth]
+      properties:
+        s: { type: number, description: "Metres along the line. The first gate is the start and the finish and has 0." }
+        x: { type: number }
+        z: { type: number }
+        heading: { type: number }
+        halfWidth: { type: number }

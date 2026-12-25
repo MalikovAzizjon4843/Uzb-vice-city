@@ -31,6 +31,10 @@ export interface SpawnConfig extends LatLon {
   readonly name: string;
 }
 
+/**
+ * A circuit: from the last checkpoint it goes back to the first one, which is the start and the finish.
+ * `npm run routes` finds the streets between them.
+ */
 export interface RaceConfig {
   readonly id: string;
   readonly name: string;

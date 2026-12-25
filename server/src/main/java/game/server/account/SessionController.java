@@ -16,9 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-class SessionController {
+public class SessionController {
 
-  static final String COOKIE = "session";
+  public static final String COOKIE = "session";
 
   private static final int SIGN_UPS_PER_ADDRESS = 10;
   private static final int LOGINS_PER_ADDRESS = 60;

@@ -29,6 +29,10 @@ itself, so a new city is one new JSON file and one converter run.
 - `bounds` are metres from the centre and multiples of 512. ±1024 is 16 blocks, 2048 x 2048 m.
 - `spawns` are approximate. The converter moves each to the nearest drivable road, adds the road's
   heading and writes the result to the manifest. The game uses only the manifest's spawns.
+- `races` are circuits: a few checkpoints in driving order, back to the first one, which is the start and finish. Put it
+  on a wide straight with 60 m of straight road before it. `npm run routes -- {cityId}` finds the streets between
+  them on the committed blocks and writes `cities/routes/{cityId}.json`. Run it after the converter, too: a test
+  compares the file with the blocks. A city without races needs neither.
 - Changing `center` makes all generated files of that city wrong. Run the converter again.
 
 ## 3. Generated files
@@ -272,3 +276,26 @@ whether it runs.
   what exceeds 70 m/s. No money depends on it.
 - The build copies `cities/*.json`, so the server knows a new city after it is built again.
 - Tests use the schema `game_test` of the local database.
+
+## 10. Online race
+
+`web/src/race` is the client and `game.server.race` the server, joined by a WebSocket at `/api/race`. The messages are
+`RaceClientMessage` and `RaceServerMessage` in `api/openapi.yaml`.
+
+- A room has up to 10 cars. Its oldest player is the host, who chooses the circuit and the number of bots and starts.
+  An open room is in everybody's list, a closed one is found by its code only. Rooms live in memory: a restart of the
+  server ends them, and there can be only one server.
+- `RaceHall` owns everything in one thread. Nothing there may wait for the network or the database.
+- Guests can race. Only an account gets a prize.
+- Each browser simulates its own car and reports it 15 times a second. The server does not know the buildings; it checks
+  the city border, that the car is never more than 120 m ahead of 70 m/s, and that gates are passed in order and in the
+  right direction. It alone decides about gates, order, times and prizes. A whole race faster than `Track.IMPOSSIBLE`
+  does not count. So a cheat can still win with a script that drives well, but not by jumping or flying.
+- Bots are driven by the server along the line of the route, without physics. Nothing can stop them.
+- Racers pass through each other, because every browser sees the others a moment late and would feel hits that did not
+  happen for the other one.
+- The first player at the finish gives the others 60 s. Bots still on the way then get the time they would have needed.
+- A prize is 4 000 so'm for each signed-in player behind who has finished and 1 500 for any other car behind, times the
+  length of the race divided by 3 km. The wallet entry has the kind `race` and the id of the run.
+- Weather and hour come from the server, so all have the same grip and the same light.
+- Whoever loses the connection during a race is out of it.

@@ -17,6 +17,7 @@ public class Wallet {
 
   public static final String CAR = "car";
   public static final String TAXI = "taxi";
+  public static final String RACE = "race";
 
   private static final int RECENT = 50;
 

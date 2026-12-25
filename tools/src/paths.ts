@@ -17,3 +17,8 @@ export async function readCity(cityId: string): Promise<CityConfig> {
 export function cityOutputDir(cityId: string): string {
   return join(repoRoot, 'web', 'public', 'cities', cityId);
 }
+
+/** Race circuits, made by `npm run routes`. Only the server reads them. */
+export function routesFile(cityId: string): string {
+  return join(repoRoot, 'cities', 'routes', `${cityId}.json`);
+}

@@ -12,6 +12,7 @@ const time = new Intl.DateTimeFormat('ru', { day: '2-digit', month: '2-digit', h
 
 function title(entry: WalletEntry): string {
   if (entry.kind === 'taxi') return 'Taksi safari';
+  if (entry.kind === 'race') return 'Poyga mukofoti';
   return `${CARS.find((c) => c.id === entry.subject)?.name ?? 'Mashina'} xaridi`;
 }
 
@@ -25,7 +26,7 @@ onMounted(async () => {
 <template>
   <p v-if="problem" class="problem" role="alert">{{ problemText(problem) }}</p>
   <p v-else-if="!entries" class="quiet">Yuklanmoqda…</p>
-  <p v-else-if="entries.length === 0" class="quiet">Hali pul harakati yo'q. Birinchi pulni taksida ishlab topasiz.</p>
+  <p v-else-if="entries.length === 0" class="quiet">Hali pul harakati yo'q. Birinchi pulni taksida yoki poygada ishlab topasiz.</p>
   <table v-else>
     <tbody>
       <tr v-for="entry in entries" :key="entry.id">

@@ -20,6 +20,10 @@ public final class CarCatalogue {
           new Car("qoplon", 700_000),
           new Car("shamol", 1_500_000));
 
+  public static List<String> ids() {
+    return CARS.stream().map(Car::id).toList();
+  }
+
   static Optional<Car> find(String id) {
     return CARS.stream().filter(c -> c.id().equals(id)).findFirst();
   }

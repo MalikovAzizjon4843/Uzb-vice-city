@@ -5,5 +5,40 @@
   "center": { "lat": 41.3111, "lon": 69.2797 },
   "bounds": { "minX": -1024, "minZ": -1024, "maxX": 1024, "maxZ": 1024 },
   "spawns": [{ "id": "markaz", "name": "Markaz", "lat": 41.3111, "lon": 69.2797 }],
-  "races": []
+  "races": [
+    {
+      "id": "skver",
+      "name": "Skver halqasi",
+      "laps": 3,
+      "checkpoints": [
+        { "lat": 41.31182, "lon": 69.27833 },
+        { "lat": 41.31024, "lon": 69.27886 },
+        { "lat": 41.31110, "lon": 69.28149 }
+      ]
+    },
+    {
+      "id": "markaz",
+      "name": "Markaz halqasi",
+      "laps": 2,
+      "checkpoints": [
+        { "lat": 41.31277, "lon": 69.28328 },
+        { "lat": 41.31065, "lon": 69.28687 },
+        { "lat": 41.31006, "lon": 69.28388 }
+      ]
+    },
+    {
+      "id": "katta",
+      "name": "Katta halqa",
+      "laps": 1,
+      "checkpoints": [
+        { "lat": 41.31754, "lon": 69.27671 },
+        { "lat": 41.31065, "lon": 69.28675 },
+        { "lat": 41.30412, "lon": 69.28089 },
+        { "lat": 41.30570, "lon": 69.27863 },
+        { "lat": 41.31218, "lon": 69.27851 },
+        { "lat": 41.31110, "lon": 69.27492 },
+        { "lat": 41.31425, "lon": 69.26955 }
+      ]
+    }
+  ]
 }
