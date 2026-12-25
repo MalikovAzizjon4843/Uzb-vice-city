@@ -18,6 +18,7 @@ describe('CameraRig', () => {
     rpm: 0,
     steerAngle: 0,
     wheelsOnGround: 4,
+    resets: 0,
   };
   let camera: PerspectiveCamera;
   let free: number;
@@ -62,11 +63,10 @@ describe('CameraRig', () => {
     expect(after(30)).toBeCloseTo(after(120), 5);
   });
 
-  it('jumps after a reset instead of flying across the city', () => {
-    target.position.set(500, 0, 500);
+  it('jumps after a reset, even when the car stays where it was', () => {
+    target.resets++;
     face(Math.PI);
     rig.update(1 / 60);
-    expect(camera.position.distanceTo(target.position)).toBeLessThan(8);
     expect(view().z).toBeGreaterThan(0.9);
   });
 

@@ -14,8 +14,6 @@ const SPEED_FOV = 14;
 const SPEED_FOV_AT = 50;
 /** Below this speed the direction of motion is noise, m/s. */
 const MOVING = 4;
-/** A jump longer than this in one frame is a reset, not driving. */
-const TELEPORT = 12;
 const MIN_HEIGHT = 0.35;
 
 /** Free part of the way from `from` to `to`, 0..1. Less than 1 when a building is in between. */
@@ -36,7 +34,8 @@ export class CameraRig {
   #orbitPitch = 0.3;
   #orbitDistance = ORBIT.distance;
 
-  readonly #last = new Vector3();
+  #resets = 0;
+
   readonly #pivot = new Vector3();
   readonly #wanted = new Vector3();
 
@@ -70,12 +69,12 @@ export class CameraRig {
   snap(): void {
     this.#yaw = this.#target.heading;
     this.#reach = 1;
+    this.#resets = this.#target.resets;
     this.#place(Infinity);
   }
 
   update(dt: number): void {
-    const travel = this.#last.distanceTo(this.#target.position);
-    if (travel > TELEPORT + this.#target.velocity.length() * dt) this.snap();
+    if (this.#target.resets !== this.#resets) this.snap();
     else this.#place(dt);
   }
 
@@ -85,7 +84,6 @@ export class CameraRig {
 
   #place(dt: number): void {
     const { position, quaternion, speed } = this.#target;
-    this.#last.copy(position);
     this.#setFov(this.#baseFov + SPEED_FOV * smooth(Math.abs(speed) / SPEED_FOV_AT));
 
     if (this.#mode === 'hood') {
