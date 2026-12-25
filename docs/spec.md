@@ -61,6 +61,21 @@ relative to its north-west (minimum) corner.
 - Height: the `height` tag, else `building:levels` x 3.2, else a guess from the kind. `heightSource` says
   which.
 
+- Areas are stored in drawing order: a later one lies on top of an earlier one.
+- A drivable road never runs into a building. Where one goes through a building, the part above it starts at
+  4.5 m (`minHeight`), and so do canopies.
+- Signals and crossings on a road also split it, so they have a graph node. Their heading is along the road.
+  Lamps, stops and filling stations face the nearest road.
+- A spawn is in the right-hand lane of a street that belongs to the main road network.
+
+### Running the converter
+
+`npm run convert -- {cityId}` downloads the map once into a folder outside the repository
+(`CITY_DATA_DIR`, by default `%LOCALAPPDATA%\city-game-data` or `~/.cache/city-game-data`) and replaces the
+city's generated files. Delete the `.osm.pbf` there to get newer data. `--osm file.osm.pbf` uses another file
+and `--no-footprints` leaves out the satellite outlines. `tools/test/generatedCities.test.ts` checks the
+committed files of every city.
+
 ### Byte layout, format 1
 
 Little-endian, no padding. `encodeBlock` and `decodeBlock` in `blockCodec.ts` are the only
