@@ -8,7 +8,7 @@ import { STARTER_CAR } from './carSpec';
 import { createPlayerInput } from './input/playerInput';
 import { clamp } from './math';
 import type { Placement } from './roadReturn';
-import { placeOnRoad } from './roadReturn';
+import { findReturn } from './roadReturn';
 
 /** How far to look for a road when the player asks to return to one, metres. */
 const ROAD_SEARCH = 400;
@@ -99,8 +99,8 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
 
   const returnToRoad = (): void => {
     const { x, z } = current.position;
-    const hit = world.nearestRoad(x, z, ROAD_SEARCH);
-    reset(hit ? placeOnRoad(hit, state.heading) : start);
+    const isFree = (at: Placement): boolean => car.isFree(at.x, at.z, at.heading);
+    reset(findReturn((...at) => world.nearestRoad(...at), x, z, state.heading, ROAD_SEARCH, isFree) ?? start);
   };
 
   const player = createPlayerInput(ctx.renderer.domElement.parentElement ?? document.body, returnToRoad);

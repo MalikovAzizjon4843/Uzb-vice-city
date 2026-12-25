@@ -1,4 +1,4 @@
-import type { DynamicRayCastVehicleController, RigidBody, World } from '@dimforge/rapier3d-compat';
+import type { Cuboid, DynamicRayCastVehicleController, RigidBody, World } from '@dimforge/rapier3d-compat';
 import { Quaternion, Vector3 } from 'three';
 import type { Rapier } from '../contracts/game';
 import { CollisionGroup, collisionGroups } from '../contracts/game';
@@ -41,6 +41,9 @@ const DOWNFORCE = 0.9;
 /** Fastest front wheel movement, rad/s. */
 const STEER_RATE = 2.4;
 
+/** Middle of the lower body above the road. */
+const LOWER_BOX_Y = 0.57;
+
 export const WHEEL_COUNT = 4;
 
 export interface Wheel {
@@ -78,6 +81,8 @@ export class CarPhysics {
   readonly #mountY: number;
   #nextSurface = 0;
 
+  readonly #probe: Cuboid;
+  readonly #probeRotation = new Quaternion();
   readonly #rotation = new Quaternion();
   readonly #velocity = new Vector3();
   readonly #forward = new Vector3();
@@ -111,7 +116,8 @@ export class CarPhysics {
         this.body,
       );
     };
-    addBox(halfWidth, 0.32, halfLength, 0.57, 0);
+    addBox(halfWidth, 0.32, halfLength, LOWER_BOX_Y, 0);
+    this.#probe = new rapier.Cuboid(halfWidth + 0.1, 0.3, halfLength + 0.1);
     addBox(halfWidth * 0.8, 0.27, halfLength * 0.4, 1.13, 0.35);
 
     // The springs carry the car with the origin exactly on the road.
@@ -160,6 +166,23 @@ export class CarPhysics {
     this.wheelsOnGround = WHEEL_COUNT;
     for (const w of this.wheels) w.y = this.#spec.wheelRadius;
     for (let i = 0; i < WHEEL_COUNT; i++) this.#sampleSurface(i, x, z);
+  }
+
+  /** True when the car would touch nothing there except the road. */
+  isFree(x: number, z: number, heading: number): boolean {
+    const { x: qx, y: qy, z: qz, w: qw } = this.#probeRotation.setFromAxisAngle(UP, headingToYaw(heading));
+    let free = true;
+    this.#world.intersectionsWithShape(
+      { x, y: LOWER_BOX_Y, z },
+      { x: qx, y: qy, z: qz, w: qw },
+      this.#probe,
+      () => (free = false),
+      undefined,
+      collisionGroups(CollisionGroup.Vehicle, CollisionGroup.Building | CollisionGroup.Prop | CollisionGroup.Vehicle),
+      undefined,
+      this.body,
+    );
+    return free;
   }
 
   /** Call it before the physics step. */

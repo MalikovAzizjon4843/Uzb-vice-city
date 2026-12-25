@@ -161,6 +161,13 @@ describe('CarPhysics', () => {
     expect(slip).toBeLessThan(0.45);
   });
 
+  it('knows whether there is room for the car, not counting itself', () => {
+    world.step();
+    expect(car.isFree(0, 1900, 0)).toBe(true);
+    expect(car.isFree(0, -2047, 0)).toBe(false);
+    expect(car.isFree(0, -2046, Math.PI / 2)).toBe(true);
+  });
+
   it('stops at a wall without passing through or flipping', () => {
     car.reset(0, -1850, 0);
     drive(20, { throttle: 1 });

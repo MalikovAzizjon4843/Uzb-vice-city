@@ -4,7 +4,7 @@ import { FIXED_DT, RoadClass } from '../src/contracts';
 import { createKeyboardInput } from '../src/vehicle/input/keyboard';
 import { mergeInput } from '../src/vehicle/input/merge';
 import { Pedals } from '../src/vehicle/pedals';
-import { placeOnRoad } from '../src/vehicle/roadReturn';
+import { findReturn, placeOnRoad } from '../src/vehicle/roadReturn';
 
 const NONE = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
@@ -110,5 +110,17 @@ describe('placeOnRoad', () => {
     const placed = placeOnRoad(hit(true), -1);
     expect(placed.heading).toBeCloseTo(Math.PI / 2);
     expect(placed.z).toBeCloseTo(0);
+  });
+
+  it('moves along the road until there is room and gives up when there is none', () => {
+    const nearest = (): RoadHit => hit(false);
+    const found = findReturn(nearest, 50, 5, 1, 100, (at) => at.x > 62)!;
+    expect(found.x).toBeGreaterThan(62);
+    expect(found.x).toBeLessThan(70);
+    expect(found.z).toBeCloseTo(2);
+    const middle = findReturn(nearest, 50, 5, 1, 100, (at) => Math.abs(at.z) < 1)!;
+    expect([middle.x, middle.z]).toEqual([50, 0]);
+    expect(findReturn(nearest, 50, 5, 1, 100, () => false)).toBeNull();
+    expect(findReturn(() => null, 50, 5, 1, 100, () => true)).toBeNull();
   });
 });

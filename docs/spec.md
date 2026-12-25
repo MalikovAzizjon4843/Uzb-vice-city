@@ -161,7 +161,8 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
 - `VehicleState.resets` grows when the car is put somewhere. The camera jumps then instead of turning slowly.
 - `VehicleState.position` is on the road under the middle of the car, not its centre of mass.
 - The vehicle asks `surfaceAt` for one wheel per step. A body on its roof for 2.5 s, R and the touch button
-  all put the car back on `nearestRoad`, or at its last start when there is none.
+  all put the car back on `nearestRoad`, moved along it to a place where it touches nothing, or at its last
+  start when there is none.
 - Camera modes are `chase`, `hood` and `orbit`. Chase and orbit stop at colliders of the `Building` group.
 - Touch controls take the bottom corners and the camera button the top right one, on touch screens only.
 - Minimap and traffic read roads from `world.loadedBlocks`, which also has the block's points.
