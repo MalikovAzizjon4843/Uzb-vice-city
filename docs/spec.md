@@ -60,10 +60,9 @@ relative to its north-west (minimum) corner.
   a wrong orientation, a road outside its block and any number that does not fit.
 - Height: the `height` tag, else `building:levels` x 3.2, else a guess from the kind. `heightSource` says
   which.
-
 - Areas are stored in drawing order: a later one lies on top of an earlier one.
-- A drivable road never runs into a building. Where one goes through a building, the part above it starts at
-  4.5 m (`minHeight`), and so do canopies.
+- A drivable road does not run into a building, though a driveway may end at its wall. Where one goes
+  through a building, the part above it starts at 4.5 m (`minHeight`), and so do canopies.
 - Signals and crossings on a road also split it, so they have a graph node. Their heading is along the road.
   Lamps, stops and filling stations face the nearest road.
 - A spawn is in the right-hand lane of a street that belongs to the main road network.
