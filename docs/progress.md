@@ -6,7 +6,7 @@
 | 1. Driving: converter, world, vehicle and camera, then HUD and minimap | next |
 | 2. City life: traffic, signals, pedestrians, weather, sound | in progress |
 | 3. Taxi | |
-| 4. Backend: accounts, garage, wallet | |
+| 4. Backend: accounts, garage, wallet | in progress |
 | 5. Online race | |
 | 6. Second city | |
 
@@ -115,3 +115,21 @@ Not checked yet:
 
 - FPS on the owner's computer, phones, Safari and Firefox.
 - On real blocks only three junctions were looked at, by day and night. The simulation runs on the whole city.
+
+## Stage 4: accounts, garage and wallet
+
+Done: sign-up, sign-in and sign-out, a garage with five cars, a wallet with a history of every change, and distance
+driven, all kept on the server; a menu for them in the game. `api/openapi.yaml` is the contract. To run it:
+`docker compose up -d`, `npm run server`, `npm run dev`. Checked with a real server in Chromium at 1280x720 and with
+emulated touch at 360x740 and 568x320: sign up, buy a car, drive it, reload, and the car, money and distance are
+still there.
+
+Not done yet:
+
+- The server does not check taxi rides yet, so an account cannot earn money.
+- Nobody can restore a forgotten password, and an account cannot be deleted in the game.
+
+Not checked yet:
+
+- On a real phone, in Safari and Firefox, and on the owner's computer.
+- The server has not been deployed anywhere.

@@ -182,6 +182,10 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
   jumps in the car's velocity. All samples are computed in `web/src/audio/samples.ts`; there are no sound files.
 - Browsers allow sound only after a key or a touch, so the game is silent until then. It is also silent in a
   hidden tab.
+- `web/src/account` talks to the server and `web/src/ui` is the menu (Vue). Neither runs in the frame loop: `App.vue`
+  calls `game.setCar` when the player's current car changes and reads `game.metresDriven` every 30 s.
+- The menu is a modal `<dialog>`, opened by its button or Escape. It stops `keydown` but lets `keyup` through, so no
+  pedal stays pressed. The game goes on behind it.
 - Every collider sets its group with `collisionGroups()`.
 - Traffic builds one graph from the loaded blocks and changes only what a new or freed block touches. Cars use
   roads from motorway to residential and living streets that are wide enough, not service roads.

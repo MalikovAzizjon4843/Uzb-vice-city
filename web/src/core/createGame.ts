@@ -24,6 +24,10 @@ export interface FrameProbe extends DebugSink {
 }
 
 export interface Game {
+  /** Swaps the player's car where it stands. Ids are in web/src/vehicle/cars.ts. */
+  setCar(carId: string): void;
+  /** Distance driven on wheels since the game was opened. */
+  metresDriven(): number;
   dispose(): void;
 }
 
@@ -98,6 +102,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     const systems: readonly GameSystem[] = [vehicle, world, traffic, cameraRig, hud, precipitation, audio];
     const clock = new FixedStepClock(FIXED_DT);
     let last: number | null = null;
+    let metres = 0;
 
     renderer.setAnimationLoop((now) => {
       const started = performance.now();
@@ -108,6 +113,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
         for (const s of systems) s.fixedUpdate?.(FIXED_DT);
         physics.step();
         for (const s of systems) s.postPhysics?.();
+        if (vehicle.state.wheelsOnGround > 1) metres += Math.abs(vehicle.state.speed) * FIXED_DT;
       }
       const { x, z } = vehicle.state.position;
       world.setFocus(x, z);
@@ -118,7 +124,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     });
     cleanups.push(() => void renderer.setAnimationLoop(null));
 
-    return { dispose };
+    return { setCar: (carId) => vehicle.setCar(carId), metresDriven: () => metres, dispose };
   } catch (error) {
     dispose();
     throw error;

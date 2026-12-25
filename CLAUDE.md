@@ -6,6 +6,8 @@ each other. Code, comments and commits are in English; text the player sees is i
 ## Commands
 
 - `npm run dev`: the game. Add `?city=sandbox` for the test city, `?debug=1` for the stats panel.
+- `npm run server`: accounts, garage and wallet on port 8080. Needs Java 21, Maven and `docker compose up -d`.
+- `npm run api`: regenerate `web/src/contracts/api.ts` after changing `api/openapi.yaml`.
 - `npm run check`: typecheck, test and build for `web/` and `tools/`.
 - `npm run check:server`: the same for `server/`. Needs Java 21, Maven and PostgreSQL from `compose.yaml`.
 - `npm run sandbox`: regenerate the test city after changing the block format or its generator.
@@ -25,6 +27,7 @@ each other. Code, comments and commits are in English; text the player sees is i
 | `web/src/world` | world streaming and rendering |
 | `web/src/vehicle`, `web/src/camera` | driving, input, camera |
 | `web/src/hud` | HUD and minimap |
+| `server/`, `api/`, `web/src/account`, `web/src/ui` | backend and menu |
 | `web/src/contracts`, `web/src/core`, `docs/spec.md` | shared |
 
 Stay in your folder. A change to a shared one is its own commit, updates `docs/spec.md` when behaviour

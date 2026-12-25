@@ -1,20 +1,32 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { createAccount } from '../account/account';
+import { startPlayReport } from '../account/playReport';
+import { createServer } from '../account/server';
 import { brand } from '../config/brand';
 import { selectCity } from '../config/cities';
 import { isWeatherKind } from '../contracts/weather';
 import type { FrameProbe, Game } from '../core/createGame';
+import { CARS } from '../vehicle/cars';
+import GameMenu from './GameMenu.vue';
 
 const query = new URLSearchParams(location.search);
 const city = selectCity(query.get('city'));
 const stage = useTemplateRef('stage');
 const status = ref<'loading' | 'ready' | 'failed'>(city ? 'loading' : 'failed');
 
+const server = createServer();
+const account = createAccount(server);
+const drivenCar = (): string => account.profile.value?.currentCar ?? CARS[0].id;
+
 let game: Game | null = null;
+let stopReport: (() => void) | null = null;
 let probe: FrameProbe | null = null;
 let gone = false;
 
 onMounted(async () => {
+  // The game does not wait for the server: the player's own car arrives when the answer does.
+  void account.refresh();
   if (!city || !stage.value) return;
   try {
     if (query.get('debug') === '1') {
@@ -24,8 +36,10 @@ onMounted(async () => {
     const { createGame } = await import('../core/createGame');
     const weather = query.get('weather');
     const created = await createGame(stage.value, city, { probe, weather: isWeatherKind(weather) ? weather : null });
-    if (gone) created.dispose();
-    else game = created;
+    if (gone) return created.dispose();
+    game = created;
+    game.setCar(drivenCar());
+    stopReport = startPlayReport(server, account, city.id, () => created.metresDriven());
     status.value = 'ready';
   } catch (error) {
     console.error(error);
@@ -33,8 +47,11 @@ onMounted(async () => {
   }
 });
 
+watch(drivenCar, (carId) => game?.setCar(carId));
+
 onBeforeUnmount(() => {
   gone = true;
+  stopReport?.();
   game?.dispose();
   probe?.dispose();
 });
@@ -50,6 +67,8 @@ onBeforeUnmount(() => {
     <p v-else-if="!city">Bunday shahar topilmadi.</p>
     <p v-else>O'yin ochilmadi. Sahifani yangilab ko'ring.</p>
   </div>
+
+  <GameMenu v-if="status === 'ready'" :account="account" :server="server" />
 
   <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
     © OpenStreetMap contributors
