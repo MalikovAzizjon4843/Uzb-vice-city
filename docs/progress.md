@@ -43,7 +43,7 @@ to stop from 100 km/h. Driven in Chromium with keys and emulated touch.
 
 Checked by simulation in `sandbox` (crashes up to 200 km/h, walls, grass, night) and on the real city blocks:
 30 minutes and 27 km along the streets without traffic, and 400 returns to the road from random places.
-The only hits were on a bus shelter that stands partly on the carriageway.
+Nothing solid stands on the streets it drove. The other cars were not moving in this test.
 
 Not checked yet:
 
