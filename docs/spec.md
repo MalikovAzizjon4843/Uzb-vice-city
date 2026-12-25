@@ -1,0 +1,150 @@
+# Specification
+
+How the parts of the game fit together. The types in `web/src/contracts` are the source of truth for
+names and fields; this document explains the rules that types cannot express.
+
+## 1. Units and axes
+
+| Thing | Rule |
+| --- | --- |
+| Length, time, angle | metres, seconds, radians. A name says so when it differs (`speedLimit` is km/h) |
+| World frame | origin at the city centre, **+X east, +Y up, +Z south**, right-handed |
+| Ground | flat, y = 0 everywhere. Terrain height is not part of format 1 |
+| Heading | 0 is north, clockwise. `rotation.y = -heading` for an object facing -Z |
+| Vehicle frame | forward -Z, right +X |
+| Projection | `createProjection(city.center)`, WGS84 tangent plane. Do not write another one |
+
+Coordinates stay relative to the city centre at run time. There is no floating origin: within 10 km
+Float32 is exact to about a millimetre.
+
+## 2. Cities
+
+`cities/{cityId}.json` is written by hand and validated by `parseCityConfig`. The game finds the files by
+itself, so a new city is one new JSON file and one converter run.
+
+- `?city={id}` opens a city. Without it the visible city with the lowest `order` opens.
+- `hidden: true` keeps a city out of menus. `sandbox` is the only one: a generated street grid.
+- `bounds` are metres from the centre and multiples of 512. ±1024 is 16 blocks, 2048 x 2048 m.
+- `spawns` are approximate. The converter moves each to the nearest drivable road, adds the road's
+  heading and writes the result to the manifest. The game uses only the manifest's spawns.
+- Changing `center` makes all generated files of that city wrong. Run the converter again.
+
+## 3. Generated files
+
+```
+web/public/cities/{cityId}/manifest.json
+web/public/cities/{cityId}/blocks/{bx}_{bz}.bin
+```
+
+`writeCity()` in `tools/src/writeCity.ts` writes both. The manifest lists only blocks that exist. Load a
+block through `blockUrl()`, which adds the content hash, so files can be cached forever.
+
+A missing manifest means that the city has not been converted. `loadManifest()` returns null for it.
+
+## 4. Blocks
+
+Block `(bx, bz)` covers `[bx*512, (bx+1)*512)` east and `[bz*512, (bz+1)*512)` south. Its coordinates are
+relative to its north-west (minimum) corner.
+
+### What the converter guarantees
+
+- **Buildings are never cut.** A building belongs to the block that contains its centroid and may stick
+  out of it. So the neighbour of a loaded block can have a building that reaches into it.
+- **Roads and areas are cut at the border.** All their points are within 0..512. The cut point is the same
+  world point in both blocks: snap world coordinates with `snapToGrid` before subtracting the origin.
+- **Roads are split at every junction and border.** Inner points are never shared with another road.
+- **Node ids are unique in the city**, and a border cut has the same id on both sides. The roads of all
+  loaded blocks therefore form one connected graph with no extra file.
+- One-way roads run from the first point to the last. Reverse the points of an OSM `oneway=-1`.
+- Rings are open, simple, outer CCW and holes CW seen from above. Use `orientRing`. The encoder refuses
+  a wrong orientation, a road outside its block and any number that does not fit.
+- Height: the `height` tag, else `building:levels` x 3.2, else a guess from the kind. `heightSource` says
+  which.
+
+### Byte layout, format 1
+
+Little-endian, no padding. `encodeBlock` and `decodeBlock` in `blockCodec.ts` are the only
+implementation; tools and the game share it.
+
+```
+header    u32 magic "CBLK" | u16 version | u16 sectionCount | i32 bx | i32 bz
+section   u32 id | u32 offset from file start | u32 byteLength | u32 recordCount      (x sectionCount)
+
+1 strings    u16 byteLength, UTF-8
+2 buildings  u32 seed | u8 kind | u8 roof | u8 heightSource | u16 height dm | u16 minHeight dm
+             | u16 name | rings
+3 roads      u8 class | u8 flags | u8 lanes | i8 layer | u16 width cm | u8 speedLimit | u16 name
+             | u32 startNode | u32 endNode | points
+4 areas      u8 kind | u16 name | rings
+5 points     u8 kind | u8 heading (1/256 turn) | u32 node | i16 x | i16 z
+
+rings   u8 count, then points for each
+points  u16 count, then i16 x, i16 z for each, in 1/32 m
+name    index into strings, 0xFFFF when there is none
+flags   1 oneway, 2 bridge, 4 tunnel, 8 roundabout, 16 unpaved
+node    0xFFFFFFFF when there is none
+```
+
+Int16 at 1/32 m reaches ±1024 m from the corner, enough for any building that overhangs.
+
+Readers skip unknown sections, so adding one does not raise `BLOCK_FORMAT_VERSION`. Changing an existing
+record does, and then every city is generated again. Enum numbers are stored: append, never renumber.
+
+### Known limits of format 1
+
+Bridges and tunnels lie on the ground (`layer` gives draw order only), there are no turn restrictions,
+and the ground is flat.
+
+## 5. Game loop
+
+`web/src/core/createGame.ts` creates everything and is the only place that steps physics or renders.
+
+```
+start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createCamera
+step    fixedUpdate (all) -> physics.step -> postPhysics (all)          exactly 1/60 s, 0 to 5 per frame
+frame   world.setFocus -> update: vehicle, world, camera -> render
+```
+
+- Simulation code uses `dt` from `fixedUpdate`, never the frame time.
+- After a stall longer than 5 steps the game drops the lost time.
+- Bodies move only in steps. `VehicleState` holds the pose interpolated with `alpha`; camera, HUD and
+  world read that, not the body.
+- `dispose()` must free geometries, materials, textures, colliders, workers and listeners.
+
+## 6. Who provides what
+
+| Module | Creates | Colliders |
+| --- | --- | --- |
+| core | renderer, scene, camera object, physics world | ground (top at y = 0), walls on the city border |
+| world | lights, sky, ground cover, roads, buildings, props | buildings and props, added and removed with their block |
+| vehicle | car body, meshes, player input (keyboard, touch) | the car |
+| camera | nothing, moves `ctx.camera` | none |
+
+- World: `loadAround` resolves only when colliders exist too, so the car never appears inside a wall that
+  has not loaded. Block work (fetch, decode, meshes) belongs in a Web Worker. Roads have no colliders:
+  they lie on the ground plane.
+- Vehicle: grip comes from `world.surfaceAt`, and returning to the road from `world.nearestRoad`.
+  `setInput` replaces the player with any `DriveInputSource`, which is how bots will drive.
+- Camera modes are `chase`, `hood` and `orbit`.
+- Minimap and traffic read roads from `world.loadedBlocks`.
+- Every collider sets its group with `collisionGroups()`.
+- Extra debug lines: `ctx.debug.set('Blocks', 9)`.
+
+`world`, `vehicle` and `camera` start as placeholders marked PLACEHOLDER. Each can be replaced alone while
+the other two stay as they are. `?city=sandbox` has blocks with every record type.
+
+## 7. Budgets
+
+| Budget | Limit | Checked by |
+| --- | --- | --- |
+| Draw calls per frame | 300 | debug panel |
+| Triangles per frame | 1 000 000 | debug panel |
+| First load, gzip | 10 MB: the app, the manifest and the nine largest blocks | build |
+
+Rapier's WebAssembly takes about 1.6 MB of the first load.
+
+## 8. Server
+
+Java 21, Spring Boot, PostgreSQL, Flyway. For now it only starts, migrates and answers
+`/actuator/health`. Settings come from `DB_URL`, `DB_USER` and `DB_PASSWORD`. The API contract will be an
+OpenAPI file, and money and results are decided on the server.
