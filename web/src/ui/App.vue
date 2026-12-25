@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
     <p v-else>O'yin ochilmadi. Sahifani yangilab ko'ring.</p>
   </div>
 
-  <GameMenu v-if="status === 'ready'" :account="account" :server="server" />
+  <GameMenu v-if="city && status === 'ready'" :city="city" :account="account" :server="server" />
 
   <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
     © OpenStreetMap contributors

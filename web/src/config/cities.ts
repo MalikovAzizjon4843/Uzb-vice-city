@@ -13,3 +13,15 @@ export function selectCity(requestedId: string | null, list = cities): CityConfi
   if (requestedId !== null) return list.find((c) => c.id === requestedId) ?? null;
   return list.find((c) => !c.hidden) ?? null;
 }
+
+/** The cities a player can choose. */
+export function visibleCities(list = cities): readonly CityConfig[] {
+  return list.filter((c) => !c.hidden);
+}
+
+/** The same page in another city. Other parameters stay. */
+export function cityUrl(href: string, cityId: string): string {
+  const url = new URL(href);
+  url.searchParams.set('city', cityId);
+  return url.href;
+}

@@ -2,19 +2,22 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import type { Account } from '../account/account';
 import type { Server } from '../account/server';
+import type { CityConfig } from '../contracts/city';
 import AccountTab from './AccountTab.vue';
+import CityTab from './CityTab.vue';
 import GarageTab from './GarageTab.vue';
 import { money, problemText } from './texts';
 import WalletTab from './WalletTab.vue';
 
-const { account, server } = defineProps<{ account: Account; server: Server }>();
+const { account, server, city } = defineProps<{ account: Account; server: Server; city: CityConfig }>();
 
-type Tab = 'garage' | 'wallet' | 'account';
+type Tab = 'garage' | 'city' | 'wallet' | 'account';
 const dialog = useTemplateRef('dialog');
 const open = ref(false);
 const tab = ref<Tab>('garage');
 const tabs = computed((): readonly (readonly [Tab, string])[] => [
   ['garage', 'Garaj'],
+  ['city', 'Shahar'],
   ...(account.signedIn.value ? ([['wallet', 'Hamyon']] as const) : []),
   ['account', account.signedIn.value ? 'Akkaunt' : 'Kirish'],
 ]);
@@ -45,12 +48,12 @@ onBeforeUnmount(() => listeners.abort());
 </script>
 
 <template>
-  <button type="button" class="menu-button" title="Garaj va akkaunt (Esc)" aria-label="Garaj va akkaunt" @click="show">
+  <button type="button" class="menu-button" title="Menyu (Esc)" aria-label="Menyu" @click="show">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 5l9 6v9H3zM7 20v-6h10v6M7 17h10" /></svg>
   </button>
 
   <!-- Keys pressed here must not drive the car. Key releases still pass, or a held pedal would stick. -->
-  <dialog v-if="open" ref="dialog" aria-label="Garaj va akkaunt" @close="open = false" @keydown.stop @click.self="dialog?.close()">
+  <dialog v-if="open" ref="dialog" aria-label="Menyu" @close="open = false" @keydown.stop @click.self="dialog?.close()">
     <div class="panel">
       <header>
         <strong v-if="account.profile.value">{{ account.profile.value.nickname }}</strong>
@@ -66,11 +69,12 @@ onBeforeUnmount(() => listeners.abort());
         </button>
       </nav>
       <div class="content">
-        <p v-if="account.status.value === 'offline' && shown !== 'garage'" class="problem" role="status">
+        <p v-if="account.status.value === 'offline' && (shown === 'wallet' || shown === 'account')" class="problem" role="status">
           {{ problemText('offline') }}
           <button type="button" class="link" @click="account.refresh()">Qayta urinish</button>
         </p>
         <GarageTab v-if="shown === 'garage'" :account="account" :server="server" @sign-in="tab = 'account'" />
+        <CityTab v-else-if="shown === 'city'" :city="city" />
         <WalletTab v-else-if="shown === 'wallet'" :server="server" />
         <AccountTab v-else :account="account" @signed-in="tab = 'garage'" />
       </div>

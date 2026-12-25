@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cities, selectCity } from '../src/config/cities';
+import { cities, cityUrl, selectCity, visibleCities } from '../src/config/cities';
 import { FIXED_DT } from '../src/contracts';
 import { FixedStepClock } from '../src/core/fixedStep';
 import { createPhysicsWorld, loadRapier } from '../src/core/physics';
@@ -62,5 +62,11 @@ describe('city selection', () => {
   it('opens hidden cities only by id and refuses unknown ones', () => {
     expect(selectCity('sandbox')?.hidden).toBe(true);
     expect(selectCity('no-such-city')).toBeNull();
+  });
+
+  it('offers visible cities only and keeps the other parameters of the page', () => {
+    expect(visibleCities().some((c) => c.hidden)).toBe(false);
+    expect(cityUrl('https://game.test/play?city=old&debug=1#x', 'new')).toBe('https://game.test/play?city=new&debug=1#x');
+    expect(cityUrl('https://game.test/', 'new')).toBe('https://game.test/?city=new');
   });
 });

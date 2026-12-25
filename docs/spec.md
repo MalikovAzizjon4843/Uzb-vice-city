@@ -23,6 +23,8 @@ Float32 is exact to about a millimetre.
 itself, so a new city is one new JSON file and one converter run.
 
 - `?city={id}` opens a city. Without it the visible city with the lowest `order` opens.
+- The menu tab "Shahar" lists the visible cities by `order`. Choosing one opens the page again with its `?city=`,
+  so nothing of the old city stays in memory.
 - `hidden: true` keeps a city out of menus. `sandbox` is the only one: a generated street grid.
 - `bounds` are metres from the centre and multiples of 512. ±1024 is 16 blocks, 2048 x 2048 m.
 - `spawns` are approximate. The converter moves each to the nearest drivable road, adds the road's
