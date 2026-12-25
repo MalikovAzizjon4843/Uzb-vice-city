@@ -101,7 +101,47 @@ paths:
       responses:
         '204': { description: Saved. }
         default: { $ref: '#/components/responses/Error' }
+  /api/taxi/rides/{rideId}:
+    put:
+      summary: A passenger got in. The server takes the time from here on.
+      description: |
+        The game makes the id. A repeated request changes nothing. A player has one passenger at a time: an earlier
+        ride that never ended is forgotten. Impossible numbers get 409 `impossible_ride`.
+      operationId: beginRide
+      parameters:
+        - { $ref: '#/components/parameters/RideId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RideStart' }
+      responses:
+        '204': { description: The ride has begun. }
+        default: { $ref: '#/components/responses/Error' }
+  /api/taxi/rides/{rideId}/finish:
+    post:
+      summary: Ends the ride. The server decides the stars, the fare and the tip, and pays.
+      description: |
+        A repeated request gets the same receipt and no more money. A completed ride that took less time than any car
+        needs gets 409 `impossible_ride`.
+      operationId: finishRide
+      parameters:
+        - { $ref: '#/components/parameters/RideId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RideConduct' }
+      responses:
+        '200':
+          description: The receipt and the player after it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SettledRide' }
+        default: { $ref: '#/components/responses/Error' }
 components:
+  parameters:
+    RideId: { name: rideId, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f]{32}$' } }
   requestBodies:
     Credentials:
       required: true
@@ -149,9 +189,11 @@ components:
     Progress:
       type: object
       additionalProperties: false
-      required: [metres]
+      required: [metres, rides, rating]
       properties:
         metres: { type: number, minimum: 0, description: Driven in all cities. }
+        rides: { type: integer, minimum: 0, description: Completed taxi rides. }
+        rating: { type: [number, 'null'], minimum: 1, maximum: 5, description: Average stars of the last 50 rides. }
     Catalogue:
       type: object
       additionalProperties: false
@@ -195,6 +237,49 @@ components:
       properties:
         cityId: { type: string }
         metres: { type: number, minimum: 0 }
+    RideStop:
+      type: object
+      additionalProperties: false
+      required: [x, z]
+      properties:
+        x: { type: number }
+        z: { type: number }
+    RideStart:
+      type: object
+      additionalProperties: false
+      required: [cityId, pickup, dropoff, distance, expectedSeconds, rate]
+      properties:
+        cityId: { type: string }
+        pickup: { $ref: '#/components/schemas/RideStop' }
+        dropoff: { $ref: '#/components/schemas/RideStop' }
+        distance: { type: integer, description: Planned metres by road. }
+        expectedSeconds: { type: integer }
+        rate: { type: integer, enum: [100, 115, 120, 135], description: Percent of the normal price. }
+    RideConduct:
+      type: object
+      additionalProperties: false
+      required: [completed, seconds, hits, harshSeconds, speedingSeconds]
+      properties:
+        completed: { type: boolean, description: False when the player ended the ride early. }
+        seconds: { type: integer, minimum: 0 }
+        hits: { type: integer, minimum: 0 }
+        harshSeconds: { type: integer, minimum: 0 }
+        speedingSeconds: { type: integer, minimum: 0 }
+    RideReceipt:
+      type: object
+      additionalProperties: false
+      required: [stars, fare, tip]
+      properties:
+        stars: { type: integer, minimum: 1, maximum: 5 }
+        fare: { type: integer, minimum: 0 }
+        tip: { type: integer, minimum: 0 }
+    SettledRide:
+      type: object
+      additionalProperties: false
+      required: [receipt, profile]
+      properties:
+        receipt: { $ref: '#/components/schemas/RideReceipt' }
+        profile: { $ref: '#/components/schemas/Profile' }
     Error:
       type: object
       additionalProperties: false
@@ -214,3 +299,5 @@ components:
             - car_already_owned
             - car_not_owned
             - not_enough_money
+            - unknown_ride
+            - impossible_ride
