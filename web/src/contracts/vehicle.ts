@@ -19,7 +19,10 @@ export type CreateVehicle = (
 ) => Promise<VehicleApi>;
 
 export interface VehicleState {
-  /** Interpolated pose for this frame. Camera, HUD and world read these, never the physics body. */
+  /**
+   * Interpolated pose for this frame. Camera, HUD and world read these, never the physics body.
+   * The position is on the road under the middle of the car, so y is about 0 while driving.
+   */
   readonly position: Vector3;
   readonly quaternion: Quaternion;
   /** World-space velocity, m/s. */

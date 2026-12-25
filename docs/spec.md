@@ -118,20 +118,23 @@ frame   world.setFocus -> update: vehicle, world, camera -> render
 | core | renderer, scene, camera object, physics world | ground (top at y = 0), walls on the city border |
 | world | lights, sky, ground cover, roads, buildings, props | buildings and props, added and removed with their block |
 | vehicle | car body, meshes, player input (keyboard, touch) | the car |
-| camera | nothing, moves `ctx.camera` | none |
+| camera | its button, moves `ctx.camera` | none |
 
 - World: `loadAround` resolves only when colliders exist too, so the car never appears inside a wall that
   has not loaded. Block work (fetch, decode, meshes) belongs in a Web Worker. Roads have no colliders:
   they lie on the ground plane.
 - Vehicle: grip comes from `world.surfaceAt`, and returning to the road from `world.nearestRoad`.
   `setInput` replaces the player with any `DriveInputSource`, which is how bots will drive.
-- Camera modes are `chase`, `hood` and `orbit`.
+- `VehicleState.position` is on the road under the middle of the car, not its centre of mass.
+- The vehicle asks `surfaceAt` for one wheel per step. A body on its roof for 2.5 s, R and the touch button
+  all put the car back on `nearestRoad`, or at its last start when there is none.
+- Camera modes are `chase`, `hood` and `orbit`. Chase and orbit stop at colliders of the `Building` group.
+- Touch controls take the bottom corners and the camera button the top right one, on touch screens only.
 - Minimap and traffic read roads from `world.loadedBlocks`.
 - Every collider sets its group with `collisionGroups()`.
 - Extra debug lines: `ctx.debug.set('Blocks', 9)`.
 
-`world`, `vehicle` and `camera` start as placeholders marked PLACEHOLDER. Each can be replaced alone while
-the other two stay as they are. `?city=sandbox` has blocks with every record type.
+A module that is still a placeholder is marked PLACEHOLDER and can be replaced alone. `?city=sandbox` has blocks with every record type.
 
 ## 7. Budgets
 
