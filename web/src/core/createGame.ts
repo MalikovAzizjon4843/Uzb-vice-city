@@ -4,10 +4,10 @@ import { createCamera } from '../camera';
 import type { CityConfig } from '../contracts/city';
 import type { DebugSink, GameContext, GameSystem } from '../contracts/game';
 import { FIXED_DT } from '../contracts/units';
+import type { TaxiLedger } from '../contracts/taxi';
 import type { WeatherKind } from '../contracts/weather';
 import { createHud } from '../hud';
 import { createTaxi } from '../taxi';
-import { createLocalLedger } from '../taxi/localLedger';
 import { createTraffic } from '../traffic';
 import { createVehicle } from '../vehicle';
 import { createPrecipitation } from '../weather/precipitation';
@@ -37,9 +37,11 @@ export interface GameOptions {
   readonly probe: FrameProbe | null;
   /** Keeps one weather for the whole game. */
   readonly weather: WeatherKind | null;
+  /** Books taxi rides. */
+  readonly ledger: TaxiLedger;
 }
 
-export async function createGame(host: HTMLElement, city: CityConfig, { probe, weather: forced }: GameOptions): Promise<Game> {
+export async function createGame(host: HTMLElement, city: CityConfig, { probe, weather: forced, ledger }: GameOptions): Promise<Game> {
   // Undone in reverse order, also when creation fails half way.
   const cleanups: (() => void)[] = [];
   const dispose = (): void => {
@@ -94,7 +96,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     cameraRig.snap();
     const hud = createHud(ctx, { world, target: vehicle.state });
     cleanups.push(() => hud.dispose());
-    const taxi = createTaxi(ctx, { world, target: vehicle.state, map: hud.map, ledger: createLocalLedger() });
+    const taxi = createTaxi(ctx, { world, target: vehicle.state, map: hud.map, ledger });
     cleanups.push(() => taxi.dispose());
     const precipitation = createPrecipitation(ctx);
     cleanups.push(() => precipitation.dispose());

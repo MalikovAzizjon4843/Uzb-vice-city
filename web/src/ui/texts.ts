@@ -13,6 +13,8 @@ const PROBLEMS: Readonly<Record<Problem, string>> = {
   car_already_owned: 'Bu mashina sizda bor.',
   car_not_owned: 'Bu mashina hali sizniki emas.',
   not_enough_money: "Pul yetarli emas.",
+  unknown_ride: 'Bu safar topilmadi.',
+  impossible_ride: "Server bu safarni qabul qilmadi.",
 };
 
 export function problemText(problem: Problem): string {

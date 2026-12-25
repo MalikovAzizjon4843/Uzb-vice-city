@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAccount } from '../src/account/account';
 import { startPlayReport } from '../src/account/playReport';
 import type { Profile } from '../src/account/server';
+import { createTaxiLedger } from '../src/account/taxiLedger';
+import type { RideOrder, RideReport, TaxiLedger } from '../src/contracts/taxi';
 import { createServer } from '../src/account/server';
 import { distance, money } from '../src/ui/texts';
 
@@ -10,7 +12,7 @@ const profile = (nickname: string): Profile => ({
   balance: 0,
   currentCar: 'a',
   cars: ['a'],
-  progress: { metres: 0 },
+  progress: { metres: 0, rides: 0, rating: null },
 });
 const json = (status: number, body: unknown): Response => Response.json(body, { status });
 
@@ -125,4 +127,73 @@ it('writes money and distance the Uzbek way', () => {
   expect(money(-120_000)).toBe("−120\u00a0000\u00a0so'm");
   expect(distance(940)).toBe('940\u00a0m');
   expect(distance(12_345)).toBe('12,3\u00a0km');
+});
+
+const order = (id: string): RideOrder => ({
+  id, cityId: 'sandbox', passenger: 'Lola', pickup: { x: 0, z: 0, street: 'A' }, dropoff: { x: 800, z: 0, street: 'B' },
+  distance: 1200, expectedSeconds: 170, rate: 100, fare: 11000,
+});
+const report = (id: string): RideReport => ({
+  order: order(id), outcome: 'completed', seconds: 100, hits: 0, harshSeconds: 0, speedingSeconds: 0,
+});
+const receipt = { stars: 5, fare: 11000, tip: 1600 };
+const guestLedger = () => {
+  const booked: string[] = [];
+  const ledger: TaxiLedger = {
+    account: { money: 77, rides: 3, rating: 4 },
+    begin: () => {},
+    finish: async (r) => {
+      booked.push(r.order.id);
+      return { stars: 1, fare: 1, tip: 0 };
+    },
+  };
+  return { ledger, booked };
+};
+
+it('books the rides of a player on the server and those of a guest at home', async () => {
+  const { server, asked } = fake((path, method) => {
+    if (path.endsWith('/finish')) return json(200, { receipt, profile: { ...profile('ali'), balance: 12600 } });
+    return method === 'PUT' ? new Response(null, { status: 204 }) : json(200, profile('ali'));
+  });
+  const account = createAccount(server);
+  const guest = guestLedger();
+  const ledger = createTaxiLedger(server, account, guest.ledger);
+  expect(ledger.account.money).toBe(77);
+
+  // Signing in on the way does not move the ride.
+  ledger.begin(order('a'));
+  await account.signIn('ali', 'password');
+  await ledger.finish(report('a'));
+  expect(guest.booked).toEqual(['a']);
+  expect(ledger.account).toEqual({ money: 0, rides: 0, rating: null });
+
+  ledger.begin(order('b'));
+  expect(await ledger.finish(report('b'))).toEqual(receipt);
+  expect(guest.booked).toEqual(['a']);
+  expect(ledger.account.money).toBe(12600);
+  expect(JSON.parse(asked.find((r) => r.path === '/api/taxi/rides/b')!.body)).toEqual({
+    cityId: 'sandbox', pickup: { x: 0, z: 0 }, dropoff: { x: 800, z: 0 }, distance: 1200, expectedSeconds: 170, rate: 100,
+  });
+});
+
+it('sends a ride again when the server does not answer, and reports a refusal at once', async () => {
+  let failures = 2;
+  let refuse = false;
+  const { server } = fake((path, method) => {
+    if (path === '/api/session') return json(200, profile('ali'));
+    if (method === 'PUT') return new Response(null, { status: 204 });
+    if (refuse) return json(409, { code: 'impossible_ride' });
+    return failures-- > 0 ? new Response('', { status: 502 }) : json(200, { receipt, profile: profile('ali') });
+  });
+  const account = createAccount(server);
+  await account.signIn('ali', 'password');
+  const ledger = createTaxiLedger(server, account, guestLedger().ledger);
+  ledger.begin(order('a'));
+  const finished = ledger.finish(report('a'));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await finished).toEqual(receipt);
+
+  refuse = true;
+  ledger.begin(order('b'));
+  await expect(ledger.finish(report('b'))).rejects.toThrow('impossible_ride');
 });

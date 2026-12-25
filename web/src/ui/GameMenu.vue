@@ -31,6 +31,12 @@ async function show(): Promise<void> {
   void account.refresh();
 }
 
+function closed(): void {
+  open.value = false;
+  // The browser gives the focus back to the menu button. The space bar would press it instead of the handbrake.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
 const listeners = new AbortController();
 onMounted(() => {
   window.addEventListener(
@@ -53,7 +59,7 @@ onBeforeUnmount(() => listeners.abort());
   </button>
 
   <!-- Keys pressed here must not drive the car. Key releases still pass, or a held pedal would stick. -->
-  <dialog v-if="open" ref="dialog" aria-label="Menyu" @close="open = false" @keydown.stop @click.self="dialog?.close()">
+  <dialog v-if="open" ref="dialog" aria-label="Menyu" @close="closed" @keydown.stop @click.self="dialog?.close()">
     <div class="panel">
       <header>
         <strong v-if="account.profile.value">{{ account.profile.value.nickname }}</strong>

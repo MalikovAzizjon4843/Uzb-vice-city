@@ -3,10 +3,12 @@ import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { createAccount } from '../account/account';
 import { startPlayReport } from '../account/playReport';
 import { createServer } from '../account/server';
+import { createTaxiLedger } from '../account/taxiLedger';
 import { brand } from '../config/brand';
 import { selectCity } from '../config/cities';
 import { isWeatherKind } from '../contracts/weather';
 import type { FrameProbe, Game } from '../core/createGame';
+import { createLocalLedger } from '../taxi/localLedger';
 import { CARS } from '../vehicle/cars';
 import GameMenu from './GameMenu.vue';
 
@@ -17,6 +19,7 @@ const status = ref<'loading' | 'ready' | 'failed'>(city ? 'loading' : 'failed');
 
 const server = createServer();
 const account = createAccount(server);
+const ledger = createTaxiLedger(server, account, createLocalLedger());
 const drivenCar = (): string => account.profile.value?.currentCar ?? CARS[0].id;
 
 let game: Game | null = null;
@@ -35,7 +38,7 @@ onMounted(async () => {
     }
     const { createGame } = await import('../core/createGame');
     const weather = query.get('weather');
-    const created = await createGame(stage.value, city, { probe, weather: isWeatherKind(weather) ? weather : null });
+    const created = await createGame(stage.value, city, { probe, weather: isWeatherKind(weather) ? weather : null, ledger });
     if (gone) return created.dispose();
     game = created;
     game.setCar(drivenCar());

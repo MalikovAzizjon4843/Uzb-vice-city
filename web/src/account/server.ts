@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { components, paths } from '../contracts/api';
+import type { RideOrder, RideReport } from '../contracts/taxi';
 
 type Schemas = components['schemas'];
 export type Profile = Schemas['Profile'];
@@ -46,6 +47,31 @@ export function createServer(fetcher: (request: Request) => Promise<Response> = 
     buyCar: (carId: string) => run(client.POST('/api/garage/{carId}', { params: { path: { carId } } }), same),
     chooseCar: (carId: string) => run(client.PUT('/api/garage/current', { body: { carId } }), same),
     wallet: () => run(client.GET('/api/wallet'), (w) => w.entries),
+    beginRide: ({ id, cityId, pickup, dropoff, distance, expectedSeconds, rate }: RideOrder) =>
+      run(
+        client.PUT('/api/taxi/rides/{rideId}', {
+          params: { path: { rideId: id } },
+          body: {
+            cityId,
+            pickup: { x: pickup.x, z: pickup.z },
+            dropoff: { x: dropoff.x, z: dropoff.z },
+            distance,
+            expectedSeconds,
+            // The server refuses any other number.
+            rate: rate as Schemas['RideStart']['rate'],
+          },
+        }),
+        () => null,
+      ),
+    finishRide: ({ order, outcome, seconds, hits, harshSeconds, speedingSeconds }: RideReport) =>
+      run(
+        client.POST('/api/taxi/rides/{rideId}/finish', {
+          params: { path: { rideId: order.id } },
+          body: { completed: outcome === 'completed', seconds, hits, harshSeconds, speedingSeconds },
+          keepalive: true,
+        }),
+        same,
+      ),
     savePlay: (playId: string, cityId: string, metres: number) =>
       run(
         client.PUT('/api/plays/{playId}', {

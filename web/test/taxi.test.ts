@@ -55,6 +55,39 @@ describe('fares', () => {
   });
 });
 
+describe('server rules', () => {
+  it('repeats the examples that the server checks too', () => {
+    const file = readFileSync(new URL('../../api/taxi-fares.json', import.meta.url), 'utf8');
+    for (const { order: o, conduct, receipt } of JSON.parse(file)) {
+      const { completed, ...rest } = conduct;
+      const outcome = completed ? 'completed' : 'abandoned';
+      expect(settle({ order: order({ ...o, fare: fareFor(o) }), outcome, ...rest })).toEqual(receipt);
+    }
+  });
+
+  // The limits of server/src/main/java/game/server/taxi/Plausibility.java. When a new city fails here, widen both.
+  it.each(cityIds)('never plans a ride in %s that the server would refuse', (id) => {
+    const map = new RoadMap();
+    map.add(generated(id));
+    const random = createRandom(11);
+    for (let i = 0; i < 200; i++) {
+      const link = map.links[Math.floor(random() * map.links.length)]!;
+      const { x, z } = placeOn(link, link.length / 2);
+      const planned = planOrder({ map, cityId: id, link, x, z, heading: null, rate: 100, random });
+      if (!planned) continue;
+      const { id: rideId, pickup, dropoff, distance, expectedSeconds } = planned.order;
+      const straight = Math.hypot(pickup.x - dropoff.x, pickup.z - dropoff.z);
+      const pace = (expectedSeconds - 20) / distance;
+      expect(rideId).toMatch(/^[0-9a-f]{32}$/);
+      expect(straight).toBeGreaterThan(250);
+      expect(distance).toBeGreaterThan(straight - 2);
+      expect(distance).toBeLessThan(straight + 3000);
+      expect(pace).toBeGreaterThan(0.08);
+      expect(pace).toBeLessThan(0.45);
+    }
+  });
+});
+
 describe('local ledger', () => {
   const memory = (initial: string | null = null) => {
     let value = initial;

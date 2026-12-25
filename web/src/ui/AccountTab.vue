@@ -34,6 +34,10 @@ async function leave(): Promise<void> {
     <dl>
       <div><dt>Taxallus</dt><dd>{{ account.profile.value.nickname }}</dd></div>
       <div><dt>Bosib o'tilgan yo'l</dt><dd>{{ distance(account.profile.value.progress.metres) }}</dd></div>
+      <div><dt>Taksi safarlari</dt><dd>{{ account.profile.value.progress.rides }} ta</dd></div>
+      <div v-if="account.profile.value.progress.rating !== null">
+        <dt>Yo'lovchilar bahosi</dt><dd>{{ account.profile.value.progress.rating.toFixed(1).replace('.', ',') }} / 5</dd>
+      </div>
       <div><dt>Mashinalar</dt><dd>{{ account.profile.value.cars.length }} ta</dd></div>
     </dl>
     <button type="button" :disabled="busy" @click="leave">Akkauntdan chiqish</button>

@@ -6,7 +6,7 @@
 | 1. Driving: converter, world, vehicle and camera, then HUD and minimap | next |
 | 2. City life: traffic, signals, pedestrians, weather, sound | in progress |
 | 3. Taxi | done, see what is not checked |
-| 4. Backend: accounts, garage, wallet | in progress |
+| 4. Backend: accounts, garage, wallet | done, see what is not checked |
 | 5. Online race | |
 | 6. Second city | |
 
@@ -137,9 +137,14 @@ driven, all kept on the server; a menu for them in the game. `api/openapi.yaml` 
 emulated touch at 360x740 and 568x320: sign up, buy a car, drive it, reload, and the car, money and distance are
 still there.
 
+Taxi rides of a signed-in player are timed, priced, rated and paid by the server. Checked in Chromium on the real map
+with a real server: order, passenger, drop-off, receipt and the money in the wallet. The car was put at both stops by
+the test, not driven there. Without a server the game was opened and played as a guest.
+
 Not done yet:
 
-- The server does not check taxi rides yet, so an account cannot earn money.
+- The server cannot repeat the drive, so it believes hits, rough driving and speeding as reported (spec, section 7).
+- Money earned as a guest does not move to an account.
 - Nobody can restore a forgotten password, and an account cannot be deleted in the game.
 
 Not checked yet:

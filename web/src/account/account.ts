@@ -15,6 +15,8 @@ export interface Account {
   signOut(): Promise<Problem | null>;
   buyCar(carId: string): Promise<Problem | null>;
   chooseCar(carId: string): Promise<Problem | null>;
+  /** Takes a profile that came with another answer. Ignored when somebody else is signed in by now. */
+  apply(profile: Profile): void;
 }
 
 export function createAccount(server: Server): Account {
@@ -39,6 +41,9 @@ export function createAccount(server: Server): Account {
     signedIn: computed(() => profile.value !== null),
     async refresh() {
       take(await server.session());
+    },
+    apply(next) {
+      if (profile.value?.nickname === next.nickname) profile.value = next;
     },
     signUp: async (nickname, password) => take(await server.signUp(nickname, password)),
     signIn: async (nickname, password) => take(await server.signIn(nickname, password)),

@@ -220,8 +220,8 @@ rules and draws nothing.
 - A stop is on the right side of the street. The car has to stand within 8 m of it. Streets wider than 10 m are
   entered from that side only.
 - `TaxiLedger` in `web/src/contracts/taxi.ts` is the only way to money and stars: it gets a `RideReport` and answers
-  with a `RideReceipt`. `localLedger.ts` keeps the account in `localStorage` until the server replaces it, in one line
-  of `createGame.ts`. `begin` is called when the passenger gets in, `finish` once at the end, also for an abandoned
+  with a `RideReceipt`. `web/src/account/taxiLedger.ts` books the rides of a signed-in player on the server and
+  gives those of a guest to `localLedger.ts`, which keeps them in `localStorage`. A ride stays where it began. `begin` is called when the passenger gets in, `finish` once at the end, also for an abandoned
   ride. Nothing in the fare or the stars is random; only the choice of passenger and stops is.
 - `fare.ts` is integer arithmetic only, so the server can repeat it exactly:
   - fare = (6000 + 3000 per km + 500 per expected minute) x rate, down to a multiple of 500 so'm. The distance is the
@@ -233,8 +233,12 @@ rules and draws nothing.
 - `TaxiApi.setActive(false)` is for other modes such as races: the taxi disappears, frees the minimap overlay and books
   nothing.
 - The rating is the average of the last 50 rides.
-- What the server cannot take from a report without checking: seconds, hits, rough and speeding seconds, and that the
-  order was really offered.
+- The server (`game.server.taxi`) takes its own time from `begin` to `finish`, computes fare, stars and tip itself and
+  pays once per ride id. `api/taxi-fares.json` has examples that tests of both sides check, so change both formulas
+  together. `Plausibility.java` refuses impossible orders and rides faster than any car; `web/test/taxi.test.ts` checks
+  that no city's orders come near those limits.
+- What the server still has to believe: seconds driven, hits, rough and speeding seconds, that the order was really
+  offered, and the night and weather rate. A cheater can therefore earn several times more than an honest driver.
 
 ## 8. Budgets
 
