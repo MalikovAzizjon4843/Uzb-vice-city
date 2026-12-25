@@ -273,6 +273,17 @@ describe('a shift', () => {
     log.mockRestore();
   });
 
+  it('books nothing when another mode takes over', () => {
+    const { shift, run, ledger } = start();
+    shift.start();
+    run(10, until(shift, 'offer'));
+    shift.accept();
+    run(300, until(shift, 'ride'));
+    shift.drop();
+    expect([shift.phase.kind, shift.route, shift.stop]).toEqual(['off', null, null]);
+    expect(ledger.account).toEqual({ money: 0, rides: 0, rating: null });
+  });
+
   it('says what to do in every phase', () => {
     const { shift, run, ledger } = start();
     const text = () =>

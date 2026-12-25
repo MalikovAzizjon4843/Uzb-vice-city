@@ -26,7 +26,6 @@ const BEAM_FAR = 90;
 const TO_PAVEMENT = 2.9;
 /** From the middle of the car to its right door. */
 const TO_DOOR = 1.25;
-const ROOF_Y = 1.4;
 
 /** The ring and the light at a stop, the passenger and the sign on the roof. At most five draw calls. */
 export class TaxiView {
@@ -60,8 +59,8 @@ export class TaxiView {
   update(dt: number, phase: Phase, car: VehicleState): void {
     this.#time += dt;
     this.#sign.visible = phase.kind !== 'off';
-    this.#sign.position.copy(car.position);
     this.#sign.quaternion.copy(car.quaternion);
+    this.#sign.position.copy(car.roofTop).applyQuaternion(car.quaternion).add(car.position);
 
     const planned = 'planned' in phase && phase.kind !== 'offer' ? phase.planned : null;
     const stop = planned && (phase.kind === 'ride' ? planned.order.dropoff : planned.order.pickup);
@@ -153,16 +152,16 @@ function beamGeometry(): CylinderGeometry {
   return g;
 }
 
-/** A yellow lamp with a chequered band. */
+/** A yellow lamp with a chequered band, standing on y = 0. */
 function signGeometry(): ReturnType<typeof merge> {
   const parts = [
-    part(box(0.62, 0.05, 0.22, 0, ROOF_Y + 0.025, 0.1), 0x15181d),
-    part(box(0.56, 0.17, 0.17, 0, ROOF_Y + 0.135, 0.1), 0xffc21a),
+    part(box(0.62, 0.05, 0.22, 0, 0.025, 0), 0x15181d),
+    part(box(0.56, 0.17, 0.17, 0, 0.135, 0), 0xffc21a),
   ];
   const squares = 8, size = 0.56 / squares;
   for (let i = 0; i < squares; i++) {
     const row = i % 2;
-    parts.push(part(box(size, size * 0.5, 0.18, -0.28 + size * (i + 0.5), ROOF_Y + 0.12 + row * size * 0.5, 0.1), 0x15181d));
+    parts.push(part(box(size, size * 0.5, 0.18, -0.28 + size * (i + 0.5), 0.12 + row * size * 0.5, 0), 0x15181d));
   }
   return merge(parts);
 }

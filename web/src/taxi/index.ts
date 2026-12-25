@@ -7,7 +7,7 @@ import { RoadMap } from '../navigation/roadMap';
 import type { Route } from '../navigation/routeField';
 import { rateFor } from './fare';
 import type { Action } from './panelText';
-import { panelText } from './panelText';
+import { NOTHING, panelText } from './panelText';
 import { createTaxiPanel } from './panel';
 import { Shift } from './shift';
 import { TaxiView } from './taxiView';
@@ -45,6 +45,7 @@ export function createTaxi(ctx: GameContext, { world, target, map: overlay, ledg
     rate: () => rateFor({ hours: world.timeOfDay, badWeather: weather.kind !== 'clear' && weather.kind !== 'cloudy' }),
   });
 
+  let active = true;
   let confirmFor = 0;
   const act = (action: Action): void => {
     const mustConfirm = action === 'cancel' && shift.phase.kind === 'ride' && confirmFor <= 0;
@@ -68,8 +69,19 @@ export function createTaxi(ctx: GameContext, { world, target, map: overlay, ledg
       return shift.phase.kind !== 'off';
     },
     setOnDuty(on) {
-      if (on) shift.start();
+      if (on && active) shift.start();
       else shift.end();
+    },
+    setActive(next) {
+      if (active === next) return;
+      active = next;
+      if (active) return;
+      shift.drop();
+      overlay.setRoute(null);
+      overlay.setMarkers([]);
+      shownRoute = shownStop = null;
+      view.update(0, shift.phase, target);
+      panel.show(NOTHING);
     },
     fixedUpdate(dt) {
       pending += dt;
@@ -77,6 +89,7 @@ export function createTaxi(ctx: GameContext, { world, target, map: overlay, ledg
     update(frameDt) {
       const dt = pending;
       pending = 0;
+      if (!active) return;
       confirmFor = shift.phase.kind === 'ride' ? Math.max(0, confirmFor - frameDt) : 0;
       if (dt > 0) shift.update(dt);
       const { phase, route, stop } = shift;

@@ -106,6 +106,11 @@ export class Shift {
     this.#enter({ kind: 'off' });
   }
 
+  /** Ends work at once and books nothing. */
+  drop(): void {
+    this.#enter({ kind: 'off' });
+  }
+
   accept(): void {
     const p = this.#phase;
     if (p.kind === 'offer') {

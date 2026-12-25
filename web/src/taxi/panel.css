@@ -110,13 +110,13 @@
   opacity: 0.75;
 }
 
-/* Phones: the HUD has the top left corner, the camera and sound buttons the top right one. */
+/* Phones: the HUD has the top left corner, the camera, menu and sound buttons the top right one. */
 .taxi-touch kbd {
   display: none;
 }
 .taxi-touch {
   top: calc(10px + env(safe-area-inset-top));
-  right: calc(110px + env(safe-area-inset-right));
+  right: calc(122px + env(safe-area-inset-right));
   left: calc(262px + env(safe-area-inset-left));
   gap: 6px;
   width: auto;
@@ -131,7 +131,8 @@
 @media (orientation: portrait) {
   .taxi-touch {
     top: calc(176px + env(safe-area-inset-top));
-    right: 14px;
+    /* The menu button is on this height. */
+    right: 68px;
     left: 14px;
   }
 }

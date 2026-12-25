@@ -28,7 +28,7 @@ export interface PanelText {
   readonly secondary: PanelButton | null;
 }
 
-const NOTHING: PanelText = { title: '', detail: '', alert: '', price: '', stars: 0, turn: null, primary: null, secondary: null };
+export const NOTHING: PanelText = { title: '', detail: '', alert: '', price: '', stars: 0, turn: null, primary: null, secondary: null };
 const END: PanelButton = { action: 'end', label: 'Ishni tugatish' };
 /** Seconds of patience left when the panel starts to count. */
 const PATIENCE_SHOWN = 60;
