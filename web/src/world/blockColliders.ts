@@ -51,8 +51,6 @@ function shapes(rapier: Rapier, kind: PropKind, scale: number): ColliderDesc[] {
       return [post(0.22 * scale, 3 * scale)];
     case PropKind.StreetLamp:
       return [post(0.12, 7.6)];
-    case PropKind.TrafficSignal:
-      return [post(0.1, 4.2)];
     case PropKind.BusStop:
       return [Desc.cuboid(2, 1.3, 0.85).setTranslation(0, 1.3, 0)];
     case PropKind.Fountain:

@@ -159,12 +159,12 @@ describe('block building', () => {
     expect(at(300, 300)).toBe(Surface.Ground);
   });
 
-  it('never leaves a signal on the carriageway', () => {
+  it('never leaves a street object on the carriageway', () => {
     const roads = [road([0, 200, 512, 200]), road([200, 0, 200, 512])];
     const { props } = buildBlock(
-      block({ roads, points: [{ kind: PointKind.TrafficSignal, x: 200, z: 200, heading: 0, node: 1 }] }),
+      block({ roads, points: [{ kind: PointKind.StreetLamp, x: 200, z: 200, heading: 0, node: 1 }] }),
     );
-    expect(props[0]!.kind).toBe(PropKind.TrafficSignal);
+    expect(props[0]!.kind).toBe(PropKind.StreetLamp);
     const [x, z] = props[0]!.items;
     expect(Math.abs(x! - 200)).toBeGreaterThan(6.9);
     expect(Math.abs(z! - 200)).toBeGreaterThan(6.9);

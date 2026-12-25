@@ -53,11 +53,6 @@ export function createPropGeometries(): PropGeometries {
       paint(box(0.1, 0.1, 1.8), STEEL, 0, 7.55, -0.8),
       paint(box(0.32, 0.12, 0.7), 0xffd9a0, 0, 7.46, -1.6, true),
     ]),
-    // Lamps stay dark: traffic lights are switched by the traffic system.
-    [PropKind.TrafficSignal]: merge([
-      paint(pole(0.1, 4.2), STEEL, 0, 2.1, 0),
-      paint(box(0.34, 1, 0.3), DARK, 0, 3.7, -0.15),
-    ]),
     [PropKind.BusStop]: merge([
       paint(box(4, 0.12, 1.7), STEEL, 0, 2.6, 0),
       paint(box(4, 2, 0.08), 0x9fb6bd, 0, 1.4, 0.75),

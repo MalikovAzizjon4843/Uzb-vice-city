@@ -10,7 +10,7 @@ export interface BlockPayload extends BlockIndex {
   readonly asphalt: MeshData | null;
   /** CELLS x CELLS, row by row from the north-west. */
   readonly cells: readonly CellPayload[];
-  /** Everything except trees. */
+  /** Everything except trees and traffic lights, which the traffic module draws. */
   readonly props: readonly PropBatch[];
   readonly colliders: readonly TrimeshData[];
   /** Surface of every square metre, SURFACE_SIZE per row. */
@@ -43,7 +43,7 @@ export interface MeshData {
   readonly bounds: readonly [number, number, number, number];
 }
 
-export const PropKind = { Tree: 0, StreetLamp: 1, TrafficSignal: 2, BusStop: 3, Fountain: 4, Fuel: 5 } as const;
+export const PropKind = { Tree: 0, StreetLamp: 1, BusStop: 2, Fountain: 3, Fuel: 4 } as const;
 export type PropKind = (typeof PropKind)[keyof typeof PropKind];
 
 export interface PropBatch {

@@ -10,7 +10,6 @@ import { distanceToSegment, hash01, rasterize } from './polygon';
 const KINDS: Partial<Record<PointKind, PropKind>> = {
   [PointKind.Tree]: PropKind.Tree,
   [PointKind.StreetLamp]: PropKind.StreetLamp,
-  [PointKind.TrafficSignal]: PropKind.TrafficSignal,
   [PointKind.BusStop]: PropKind.BusStop,
   [PointKind.Fountain]: PropKind.Fountain,
   [PointKind.Fuel]: PropKind.Fuel,
@@ -36,7 +35,7 @@ export function buildProps(
   block.points.forEach((p, i) => {
     const kind = KINDS[p.kind];
     if (kind === undefined) return;
-    // Signals are mapped on the junction itself, and nothing solid may stand on a carriageway.
+    // Some objects are mapped on the road itself, and nothing solid may stand on a carriageway.
     const at = moveOffRoads(drivable, p.x, p.z);
     if (!at || isBuilt(at.x, at.z)) return;
     if (kind === PropKind.Tree) {
