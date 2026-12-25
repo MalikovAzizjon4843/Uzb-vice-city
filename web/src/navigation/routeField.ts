@@ -13,6 +13,8 @@ const DEAD_END = 8;
 const WRONG_WAY = 15;
 /** Radians away from straight on that count as a turn. */
 const TURN_ANGLE = 0.6;
+/** Less than this is going straight on, whatever else there is. */
+const FORK_ANGLE = 0.12;
 
 export interface RouteTarget {
   readonly link: Link;
@@ -23,6 +25,8 @@ export interface RouteTarget {
 }
 
 export interface Route {
+  /** In the order of travel, from the one the car is on. */
+  readonly links: readonly Link[];
   /** World metres, from the car to the target. */
   readonly points: FlatPoints;
   readonly distance: number;
@@ -121,6 +125,7 @@ export class RouteField {
 
   #follow(start: Link, from: number, seconds: number): Route {
     const points: number[] = [];
+    const links: Link[] = [];
     let distance = 0;
     let turn: Route['turn'] = null;
     let link = start;
@@ -129,12 +134,13 @@ export class RouteField {
       const goal = this.#goals.get(link);
       const last = goal !== undefined && goal >= along;
       const end = last ? goal : link.length;
+      links.push(link);
       addPart(points, link, along, end);
       distance += end - along;
-      if (last) return { points, distance, seconds, turn };
+      if (last) return { links, points, distance, seconds, turn };
       const next = this.#map.links[this.#next[link.index]!]!;
-      const kind = turnKind(link, next);
-      if (!turn && kind !== 'straight' && (kind === 'back' || isJunction(this.#map, link.to))) turn = { kind, distance };
+      const kind: TurnKind = turn ? 'straight' : guidance(this.#map, link, next);
+      if (kind !== 'straight') turn = { kind, distance };
       link = next;
       along = 0;
     }
@@ -143,11 +149,16 @@ export class RouteField {
 
 type TurnKind = 'left' | 'right' | 'straight' | 'back';
 
-function turnKind(from: Link, to: Link): TurnKind {
-  if (from.back === to) return 'back';
+/** Radians to the right between the end of one link and the start of another. */
+function angleBetween(from: Link, to: Link): number {
   const cos = from.endX * to.startX + from.endZ * to.startZ;
   const right = from.endX * to.startZ - from.endZ * to.startX;
-  const angle = Math.atan2(right, cos);
+  return Math.atan2(right, cos);
+}
+
+function turnKind(from: Link, to: Link): TurnKind {
+  if (from.back === to) return 'back';
+  const angle = angleBetween(from, to);
   if (Math.abs(angle) < TURN_ANGLE) return 'straight';
   return angle > 0 ? 'right' : 'left';
 }
@@ -155,6 +166,23 @@ function turnKind(from: Link, to: Link): TurnKind {
 /** False where a street only bends or was split, so there is nothing to decide. */
 function isJunction(map: RoadMap, node: number): boolean {
   return map.roadsAt(node) > 2;
+}
+
+/** What to tell the driver. At a fork even a slight bend needs a word when another way goes straighter on. */
+function guidance(map: RoadMap, from: Link, to: Link): TurnKind {
+  const kind = turnKind(from, to);
+  if (kind === 'back') return kind;
+  if (!isJunction(map, from.to)) return 'straight';
+  if (kind !== 'straight') return kind;
+  const angle = angleBetween(from, to);
+  let other = Infinity;
+  for (const link of map.leaving(from.to)) {
+    if (link === to || link === from.back) continue;
+    const a = angleBetween(from, link);
+    if (Math.abs(a) < Math.abs(other)) other = a;
+  }
+  if (Math.abs(other) > TURN_ANGLE || Math.abs(angle) < FORK_ANGLE) return 'straight';
+  return Math.abs(other) > Math.abs(angle) ? 'straight' : angle > other ? 'right' : 'left';
 }
 
 function turnCost(map: RoadMap, from: Link, to: Link): number {

@@ -1,4 +1,5 @@
-import type { GameContext, GameSystem } from '../contracts/game';
+import type { GameContext } from '../contracts/game';
+import type { HudApi } from '../contracts/hud';
 import type { VehicleState } from '../contracts/vehicle';
 import type { WorldApi } from '../contracts/world';
 import './hud.css';
@@ -17,7 +18,7 @@ const ZOOM_RATE = 1.5;
 export function createHud(
   ctx: GameContext,
   { world, target }: { readonly world: WorldApi; readonly target: VehicleState },
-): GameSystem {
+): HudApi {
   const host = ctx.renderer.domElement.parentElement ?? document.body;
   const listeners = new AbortController();
   const root = element('div', 'hud');
@@ -57,6 +58,7 @@ export function createHud(
   };
 
   return {
+    map: minimap,
     update(frameDt) {
       untilRoad -= frameDt;
       if (untilRoad <= 0) {

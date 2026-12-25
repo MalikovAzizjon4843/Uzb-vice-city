@@ -1,4 +1,6 @@
 import type { CityBounds } from '../contracts/city';
+import type { FlatPoints } from '../contracts/geo';
+import type { MapMarker, MapOverlay } from '../contracts/hud';
 import type { LoadedBlock } from '../contracts/world';
 import { RoadTiles } from './roadTiles';
 
@@ -16,12 +18,14 @@ export interface MinimapPose {
 }
 
 /** Round map with the car in the middle and its heading up. */
-export class Minimap {
+export class Minimap implements MapOverlay {
   readonly canvas = document.createElement('canvas');
   readonly #ctx = this.canvas.getContext('2d');
   readonly #tiles: RoadTiles;
   readonly #bounds: CityBounds;
   readonly #observer: ResizeObserver;
+  #route: FlatPoints | null = null;
+  #markers: readonly MapMarker[] = [];
 
   constructor(blocks: ReadonlyMap<string, LoadedBlock>, bounds: CityBounds) {
     this.#tiles = new RoadTiles(blocks);
@@ -34,6 +38,14 @@ export class Minimap {
       this.canvas.width = this.canvas.height = Math.round(this.canvas.clientWidth * ratio);
     });
     this.#observer.observe(this.canvas);
+  }
+
+  setRoute(points: FlatPoints | null): void {
+    this.#route = points;
+  }
+
+  setMarkers(markers: readonly MapMarker[]): void {
+    this.#markers = markers;
   }
 
   draw({ x, z, heading, radius }: MinimapPose): void {
@@ -57,9 +69,15 @@ export class Minimap {
     ctx.lineWidth = 2.5 / scale;
     ctx.strokeRect(minX, minZ, maxX - minX, maxZ - minZ);
 
+    if (this.#route) drawRoute(ctx, this.#route, (half * 0.075) / scale);
+
     ctx.setTransform(1, 0, 0, 1, half, half);
-    drawCar(ctx, size * 0.055);
     drawNorth(ctx, heading, half);
+    for (const marker of this.#markers) {
+      const p = placeMarker(marker, { x, z, heading, radius });
+      drawMarker(ctx, marker.kind, p.x * half, p.y * half, half * MARKER_SIZE);
+    }
+    drawCar(ctx, size * 0.055);
   }
 
   dispose(): void {
@@ -67,6 +85,52 @@ export class Minimap {
     this.#tiles.dispose();
     this.canvas.remove();
   }
+}
+
+/** Radius of a marker, with the radius of the map as 1. */
+const MARKER_SIZE = 0.13;
+
+/** Where a marker goes on a map with radius 1 and the heading up. One that is too far away stays on the edge. */
+export function placeMarker({ x, z }: { readonly x: number; readonly z: number }, pose: MinimapPose): { x: number; y: number } {
+  const dx = (x - pose.x) / pose.radius, dz = (z - pose.z) / pose.radius;
+  const cos = Math.cos(pose.heading), sin = Math.sin(pose.heading);
+  const scale = Math.min(1, (1 - MARKER_SIZE) / Math.max(Math.hypot(dx, dz), 1e-6));
+  return { x: (dx * cos + dz * sin) * scale, y: (dz * cos - dx * sin) * scale };
+}
+
+function drawRoute(ctx: CanvasRenderingContext2D, points: FlatPoints, width: number): void {
+  ctx.beginPath();
+  for (let i = 0; i + 1 < points.length; i += 2) ctx.lineTo(points[i]!, points[i + 1]!);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#0b1f26';
+  ctx.lineWidth = width * 1.7;
+  ctx.stroke();
+  ctx.strokeStyle = '#4c9dff';
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function drawMarker(ctx: CanvasRenderingContext2D, kind: MapMarker['kind'], x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = kind === 'person' ? '#ffc21a' : '#4ade80';
+  ctx.fill();
+  ctx.lineWidth = r * 0.22;
+  ctx.strokeStyle = ctx.fillStyle = '#0b1f26';
+  ctx.stroke();
+  ctx.beginPath();
+  if (kind === 'person') {
+    ctx.arc(x, y - r * 0.3, r * 0.26, 0, Math.PI * 2);
+    ctx.moveTo(x + r * 0.5, y + r * 0.55);
+    ctx.arc(x, y + r * 0.55, r * 0.5, 0, Math.PI, true);
+    ctx.fill();
+    return;
+  }
+  ctx.rect(x - r * 0.4, y - r * 0.6, r * 0.16, r * 1.2);
+  ctx.moveTo(x - r * 0.24, y - r * 0.6);
+  ctx.lineTo(x + r * 0.55, y - r * 0.25);
+  ctx.lineTo(x - r * 0.24, y + r * 0.1);
+  ctx.fill();
 }
 
 function drawCar(ctx: CanvasRenderingContext2D, r: number): void {

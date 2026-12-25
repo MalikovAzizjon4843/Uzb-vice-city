@@ -68,6 +68,15 @@ describe('RouteField', () => {
     expect(field.routeFrom(map.links[0]!, 20, 0)!.turn).toBeNull();
   });
 
+  it('announces the side branch of a fork, but not the main one', () => {
+    const fork = [road([0, 200, 100, 200], 0, 1), road([100, 200, 200, 195], 1, 2), road([100, 200, 200, 240], 1, 3)];
+    const map = mapOf(block(fork));
+    const turnTo = (index: number) =>
+      new RouteField(map, { link: map.links[index]!, along: 50, bothWays: true }).routeFrom(map.links[0]!, 40, 200)!.turn;
+    expect(turnTo(4)).toEqual({ kind: 'right', distance: 60 });
+    expect(turnTo(2)).toBeNull();
+  });
+
   it('obeys one-way streets', () => {
     const map = mapOf(block(square([{ oneway: true }])));
     const top = map.links[0]!;
