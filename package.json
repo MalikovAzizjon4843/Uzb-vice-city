@@ -1,0 +1,16 @@
+{
+  "name": "city-game",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "workspaces": ["web", "tools"],
+  "scripts": {
+    "dev": "npm run dev -w web --",
+    "typecheck": "npm run typecheck -w web && npm run typecheck -w tools",
+    "test": "npm run test -w web && npm run test -w tools",
+    "build": "npm run build -w web",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "check:server": "mvn -B -f server/pom.xml verify",
+    "sandbox": "npm run sandbox -w tools"
+  }
+}

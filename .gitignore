@@ -1,1 +1,22 @@
+# Raw map data never enters the repository
 *.osm.pbf
+*.osm
+/data/
+
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Java
+server/target/
+
+# Local settings
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
