@@ -118,7 +118,8 @@
   width: 116px;
 }
 .hud-touch .hud-place {
-  max-width: min(200px, 50vw);
+  /* Wide enough for long names: side streets differ only in the last words. */
+  max-width: min(330px, calc(100vw - 28px));
   box-sizing: border-box;
   font-size: 13px;
 }

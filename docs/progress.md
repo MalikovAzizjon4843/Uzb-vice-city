@@ -71,9 +71,12 @@ Done: speed, gear, speed limit with a warning, game clock, street name, and a ro
 car and zooms out with speed. Checked in Chromium with the sandbox at 1280x720 and with emulated touch at
 844x390, 568x320 and 360x740: nothing overlaps the driving buttons or the map credit.
 
+Checked on the 16 real blocks: the tile of a block takes 4 to 9 ms once (19 ms for the first one) and a frame
+0.5 ms after that, measured with software drawing in the cloud. Street names of up to 31 letters fit on
+phone-sized screens.
+
 Not checked yet:
 
-- On real city blocks: long street names, and the time to draw the tile of a dense block.
 - On a real phone, in Safari and Firefox, and FPS on the owner's computer.
 
 ## Stage 2B: weather and sound
