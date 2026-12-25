@@ -13,8 +13,6 @@ import { createTrafficSound } from './trafficSound';
 const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const;
 /** Two hits closer together than this are one, seconds. */
 const CRASH_PAUSE = 0.18;
-/** The car was put somewhere else when it moved this much farther than its speed allows, metres. */
-const JUMP = 1.5;
 const ACCELERATION_RATE = 9;
 
 /** All sound of the game. Reads the state of the others and changes nothing. */
@@ -54,9 +52,9 @@ export function createAudio(
 
   const trafficSound = traffic && createTrafficSound(traffic, () => (output?.audio.state === 'running' ? output.scene : null));
   const view = new Vector3();
-  const lastPosition = target.position.clone();
+  let resets = target.resets;
   const lastVelocity = target.velocity.clone();
-  const moved = new Vector3();
+  const difference = new Vector3();
   let lastSpeed = target.speed;
   let acceleration = 0;
   let strikes = ctx.weather.strikes;
@@ -68,13 +66,12 @@ export function createAudio(
       if (frameDt <= 0) return;
       const { position, velocity } = target;
       const { weather } = ctx;
-      moved.subVectors(position, lastPosition);
-      const jumped = moved.length() > Math.max(lastVelocity.length(), velocity.length()) * (frameDt + 0.04) + JUMP;
-      const change = moved.subVectors(velocity, lastVelocity).length();
-      const hit = jumped ? 0 : impactStrength(change, frameDt);
-      const rate = jumped || hit > 0 ? 0 : (target.speed - lastSpeed) / frameDt;
+      const wasReset = target.resets !== resets;
+      resets = target.resets;
+      const change = difference.subVectors(velocity, lastVelocity).length();
+      const hit = wasReset ? 0 : impactStrength(change, frameDt);
+      const rate = wasReset || hit > 0 ? 0 : (target.speed - lastSpeed) / frameDt;
       acceleration += (rate * Math.sign(target.speed || 1) - acceleration) * (1 - Math.exp(-ACCELERATION_RATE * frameDt));
-      lastPosition.copy(position);
       lastVelocity.copy(velocity);
       lastSpeed = target.speed;
       sinceCrash += frameDt;
