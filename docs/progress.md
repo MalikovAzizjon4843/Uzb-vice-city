@@ -15,10 +15,6 @@
 Done: contracts and block codec, city configs, game loop with fixed step, physics world with ground and
 border walls, debug panel, test city `sandbox`, server that starts and migrates, CI.
 
-Placeholders, to be replaced in stage 1:
-
-- `web/src/world`: draws a grid, reads the manifest but loads no blocks
-
 Not checked yet:
 
 - FPS on the owner's computer. The scene is nearly empty, so it would say nothing yet.
@@ -34,3 +30,15 @@ Not checked yet:
 
 - Against real buildings, surfaces, roads and night: the world was still a placeholder.
 - On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+
+## Stage 1B: world
+
+Done: blocks are fetched, decoded and built in a Web Worker, added in small steps and freed behind the player;
+two levels of detail; buildings with windows, pitched roofs and domes; roads with markings and crossings;
+parks, water, trees and street objects; colliders; shadows; sun, moon, stars and lit windows. Checked in
+Chromium with the sandbox and with a made-up city of 16 dense blocks (about 750 buildings each): 92 to 117
+draw calls and 240 000 to 300 000 triangles without the car. Disposing leaves no geometry, texture or collider.
+
+Not checked yet:
+
+- FPS on the owner's computer, phones, Safari and Firefox.

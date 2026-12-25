@@ -123,6 +123,16 @@ frame   world.setFocus -> update: vehicle, world, camera -> render
 - World: `loadAround` resolves only when colliders exist too, so the car never appears inside a wall that
   has not loaded. Block work (fetch, decode, meshes) belongs in a Web Worker. Roads have no colliders:
   they lie on the ground plane.
+- World loads blocks within 900 m of the focus and frees them beyond 1100 m. Fog ends at 900 m, so nothing
+  appears in the open. Cells of 256 m within 260 m of the focus show detailed meshes, the rest simple ones.
+- After `loadAround` that place stays loaded for 5 s even if the focus is elsewhere, so load first and then
+  move the player. It rejects when a block still fails after three attempts.
+- A game day takes 24 minutes and starts at 10:00. `setTimeOfDay` jumps, and time goes on from there.
+- Ground, roads and water have no depth of their own. They are painted at y = 0 in `renderOrder` -10 to -7,
+  so keep these numbers free, and draw decals on the road with a higher one.
+- World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`.
+- Signals and trees mapped on a carriageway are moved to its edge. Parks and forests also get trees that are
+  not in the map data. Traffic signals are dark poles until the traffic system switches them.
 - Vehicle: grip comes from `world.surfaceAt`, and returning to the road from `world.nearestRoad`.
   `setInput` replaces the player with any `DriveInputSource`, which is how bots will drive.
 - `VehicleState.position` is on the road under the middle of the car, not its centre of mass.
