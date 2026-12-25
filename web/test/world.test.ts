@@ -191,6 +191,46 @@ describe('block building', () => {
     }
   });
 
+  it.each(readdirSync(fileURLToPath(new URL('../public/cities/', import.meta.url))))(
+    'keeps every solid object of %s off the carriageways',
+    async (id) => {
+      const rapier = await loadRapier();
+      const dir = fileURLToPath(new URL(`../public/cities/${id}/blocks/`, import.meta.url));
+      const problems: string[] = [];
+      const shelters = { mapped: 0, placed: 0 };
+      const physics = new rapier.World({ x: 0, y: 0, z: 0 });
+      const data = readdirSync(dir).map((f) => decodeBlock(new Uint8Array(readFileSync(dir + f))));
+      for (const b of data) {
+        const payload = buildBlock(b);
+        shelters.mapped += b.points.filter((p) => p.kind === PointKind.BusStop).length;
+        shelters.placed += payload.props.filter((p) => p.kind === PropKind.BusStop).reduce((n, p) => n + p.items.length / 4, 0);
+        for (const _ of addColliders(rapier, physics, { ...payload, colliders: [] }, []));
+      }
+      physics.step();
+      // Roads of all blocks, so that an object is also checked against the street behind a block border.
+      for (const b of data) {
+        for (const r of b.roads) {
+          if (r.class > RoadClass.Residential) continue;
+          for (let i = 0; i + 3 < r.points.length; i += 2) {
+            const [ax, az, bx, bz] = r.points.slice(i, i + 4) as [number, number, number, number];
+            const length = Math.hypot(bx - ax, bz - az);
+            const yaw = -Math.atan2(bz - az, bx - ax);
+            const shape = new rapier.Cuboid(length / 2, 1, r.width / 2 - 0.05);
+            const at = { x: b.bx * BLOCK_SIZE + (ax + bx) / 2, y: 1, z: b.bz * BLOCK_SIZE + (az + bz) / 2 };
+            physics.intersectionsWithShape(at, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, shape, (c) => {
+              problems.push(`${c.translation().x.toFixed(1)}, ${c.translation().z.toFixed(1)}`);
+              return true;
+            });
+          }
+        }
+      }
+      physics.free();
+      expect(problems).toEqual([]);
+      expect(shelters.placed).toBeGreaterThanOrEqual(shelters.mapped * 0.8);
+    },
+    60_000,
+  );
+
   // Whatever cities the converter has produced must build without errors.
   const cities = fileURLToPath(new URL('../public/cities/', import.meta.url));
   it.each(readdirSync(cities))('builds every generated block of %s', (id) => {

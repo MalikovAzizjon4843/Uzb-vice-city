@@ -1,6 +1,6 @@
 import type { BlockData, Road } from '../../contracts/block';
-import { AreaKind, PointKind, isDrivable } from '../../contracts/block';
-import { headingToYaw } from '../../contracts/geo';
+import { AreaKind, PointKind, RoadClass, isDrivable } from '../../contracts/block';
+import { headingOf, headingToYaw } from '../../contracts/geo';
 import { BLOCK_SIZE } from '../../contracts/units';
 import { Surface } from '../../contracts/world';
 import type { PropBatch } from './payload';
@@ -15,8 +15,17 @@ const KINDS: Partial<Record<PointKind, PropKind>> = {
   [PointKind.Fuel]: PropKind.Fuel,
 };
 
-/** Free space between an object and the edge of a carriageway. */
+/** From the middle of an object to the edge of a carriageway. Enough for its colliders at any angle. */
 const ROAD_MARGIN = 1;
+const WIDE_MARGIN: Partial<Record<PropKind, number>> = {
+  [PropKind.BusStop]: 2.4,
+  [PropKind.Fountain]: 3.4,
+  [PropKind.Fuel]: 4.8,
+};
+/** A shelter that stands along a straight road can be closer. Half sizes as in blockColliders.ts. */
+const SHELTER = { halfLength: 2, halfDepth: 0.85, margin: 1.35 } as const;
+/** A bus stop farther than this from any street keeps the direction from the map. */
+const STOP_REACH = 20;
 /** Trees that the map does not have, only to fill parks and woods. */
 const PARK_SPACING = 13;
 const FOREST_SPACING = 9;
@@ -36,13 +45,16 @@ export function buildProps(
     const kind = KINDS[p.kind];
     if (kind === undefined) return;
     // Some objects are mapped on the road itself, and nothing solid may stand on a carriageway.
-    const at = moveOffRoads(drivable, p.x, p.z);
+    const at =
+      kind === PropKind.BusStop
+        ? placeShelter(drivable, p.x, p.z, p.heading)
+        : withHeading(moveOffRoads(drivable, p.x, p.z, WIDE_MARGIN[kind]), p.heading);
     if (!at || isBuilt(at.x, at.z)) return;
     if (kind === PropKind.Tree) {
       trees[treeCell(at.x, at.z)]!.push([at.x, at.z, hash01(i, 1) * 6.28, 0.8 + hash01(i, 2) * 0.5]);
     } else {
       const list = byKind.get(kind) ?? [];
-      list.push([at.x, at.z, headingToYaw(p.heading), 1]);
+      list.push([at.x, at.z, headingToYaw(at.heading), 1]);
       byKind.set(kind, list);
     }
   });
@@ -68,13 +80,70 @@ function treeCell(x: number, z: number): number {
   return clamp(z) * CELLS + clamp(x);
 }
 
+interface Place {
+  readonly x: number;
+  readonly z: number;
+  readonly heading: number;
+}
+
+function withHeading(at: { x: number; z: number } | null, heading: number): Place | null {
+  return at && { ...at, heading };
+}
+
+/** Along the street with the open side to it, close to the edge if the whole shelter stays off every road. */
+function placeShelter(roads: readonly Road[], x: number, z: number, heading: number): Place | null {
+  for (const margin of [SHELTER.margin, WIDE_MARGIN[PropKind.BusStop]]) {
+    const at = moveOffRoads(roads, x, z, margin);
+    if (!at) continue;
+    const place = { ...at, heading: headingToStreet(roads, at.x, at.z) ?? heading };
+    if (isShelterClear(roads, place)) return place;
+  }
+  return null;
+}
+
+function headingToStreet(roads: readonly Road[], x: number, z: number): number | null {
+  let nearest = STOP_REACH;
+  let heading: number | null = null;
+  for (const road of roads) {
+    if (road.class > RoadClass.Residential) continue;
+    const p = road.points;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const ax = p[i]!, az = p[i + 1]!, bx = p[i + 2]!, bz = p[i + 3]!;
+      const { distance, t } = distanceToSegment(x, z, ax, az, bx, bz);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      heading = headingOf(ax + (bx - ax) * t - x, az + (bz - az) * t - z);
+    }
+  }
+  return heading;
+}
+
+function isShelterClear(roads: readonly Road[], { x, z, heading }: Place): boolean {
+  const fx = Math.sin(heading), fz = -Math.cos(heading);
+  for (let along = -SHELTER.halfLength; along <= SHELTER.halfLength; along += SHELTER.halfLength / 2) {
+    for (const forward of [-SHELTER.halfDepth, SHELTER.halfDepth]) {
+      const px = x + fx * forward - fz * along, pz = z + fz * forward + fx * along;
+      for (const road of roads) {
+        const p = road.points;
+        for (let i = 0; i + 3 < p.length; i += 2) {
+          const { distance } = distanceToSegment(px, pz, p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!);
+          if (distance < road.width / 2 + 0.2) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 /** Null when there is no free place nearby. */
-export function moveOffRoads(roads: readonly Road[], x: number, z: number): { x: number; z: number } | null {
+export function moveOffRoads(
+  roads: readonly Road[], x: number, z: number, margin = ROAD_MARGIN,
+): { x: number; z: number } | null {
   for (let attempt = 0; attempt < 8; attempt++) {
     let push: { x: number; z: number } | null = null;
     let deepest = 1e-3;
     for (const road of roads) {
-      const clear = road.width / 2 + ROAD_MARGIN;
+      const clear = road.width / 2 + margin;
       const p = road.points;
       for (let i = 0; i + 3 < p.length; i += 2) {
         const ax = p[i]!, az = p[i + 1]!, bx = p[i + 2]!, bz = p[i + 3]!;
