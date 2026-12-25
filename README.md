@@ -2,7 +2,7 @@
 
 A 3D driving game in the browser, on the real maps of cities in Uzbekistan.
 
-Needs Node.js 22.12 or newer.
+Needs Node.js 24 or newer.
 
 ```sh
 npm install
