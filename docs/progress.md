@@ -54,3 +54,19 @@ Not checked yet:
 
 - On real city blocks: long street names, and the time to draw the tile of a dense block.
 - On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+
+## Stage 2B: weather and sound
+
+Done: six kinds of weather that follow one another, haze, clouds, wet roads with less grip, falling rain and
+splashes in two draw calls, lightning with thunder that arrives later. Sound of the engine, tyres, slides, hits,
+wind, rain, birds, crickets and distant streets, all computed at the start, so there are no sound files. A mute
+button and the M key, remembered for the next visit. Passing cars, horns, crashes and screams are written and
+start to sound when the traffic system is wired in `createGame`.
+
+Checked in Chromium with the sandbox: pictures of rain and storm by day and at night, the button at 1280x720 and
+at 568x320 with emulated touch, and an offline recording of every sound, which never clips.
+
+Not checked yet:
+
+- By ear. The balance and character of the sounds were only measured.
+- On real city blocks, on a real phone, in Safari and Firefox, and FPS on the owner's computer.

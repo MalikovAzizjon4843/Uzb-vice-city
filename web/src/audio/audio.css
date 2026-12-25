@@ -1,0 +1,35 @@
+.sound-button {
+  position: absolute;
+  /* Under the camera button, which phones have in this corner. */
+  top: calc(58px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 55%);
+  border-radius: 14px;
+  background: rgb(11 18 32 / 45%);
+  color: #f9fafb;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sound-button svg {
+  width: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.sound-button:focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sound-button {
+    top: calc(16px + env(safe-area-inset-top));
+  }
+}

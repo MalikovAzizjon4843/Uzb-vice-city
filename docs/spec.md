@@ -115,8 +115,9 @@ and the ground is flat.
 
 ```
 start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createCamera -> createHud
+         -> createPrecipitation -> createAudio
 step    weather -> fixedUpdate (all) -> physics.step -> postPhysics (all)          exactly 1/60 s, 0 to 5 per frame
-frame   world.setFocus -> update: vehicle, world, camera, hud -> render
+frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> render
 ```
 
 - Simulation code uses `dt` from `fixedUpdate`, never the frame time.
@@ -167,6 +168,10 @@ frame   world.setFocus -> update: vehicle, world, camera, hud -> render
   vehicle multiplies its grip by `weather.grip`, and audio plays rain and thunder. Nobody else writes to it.
 - The weather changes by itself every 2.5 to 5.5 minutes. `?weather=rain` keeps one kind for the whole game
   (`clear`, `cloudy`, `rain`, `storm`, `fog`, `dust`). There is no snow, because the season is fixed: late spring.
+- Audio only reads: `VehicleState`, `surfaceAt`, `ctx.weather`, `TrafficApi`. It finds the player's hits from
+  jumps in the car's velocity. All samples are computed in `web/src/audio/samples.ts`; there are no sound files.
+- Browsers allow sound only after a key or a touch, so the game is silent until then. It is also silent in a
+  hidden tab.
 - Every collider sets its group with `collisionGroups()`.
 - Extra debug lines: `ctx.debug.set('Blocks', 9)`.
 

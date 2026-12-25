@@ -20,6 +20,7 @@ npm run dev          # http://localhost:5173
 | Drive, brake and reverse, steer | W S A D or the arrows |
 | Handbrake | Space |
 | Back to the road | R |
+| Sound on or off | M, or the button in the top right corner |
 | Next camera | C; in the orbit view drag to turn, wheel to zoom |
 
 Touch screens show their own buttons.

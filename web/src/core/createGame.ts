@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { createAudio } from '../audio';
 import { createCamera } from '../camera';
 import type { CityConfig } from '../contracts/city';
 import type { DebugSink, GameContext, GameSystem } from '../contracts/game';
@@ -6,6 +7,7 @@ import { FIXED_DT } from '../contracts/units';
 import type { WeatherKind } from '../contracts/weather';
 import { createHud } from '../hud';
 import { createVehicle } from '../vehicle';
+import { createPrecipitation } from '../weather/precipitation';
 import { createWeather } from '../weather/weather';
 import { createWorld } from '../world';
 import { FixedStepClock } from './fixedStep';
@@ -83,9 +85,14 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     cameraRig.snap();
     const hud = createHud(ctx, { world, target: vehicle.state });
     cleanups.push(() => hud.dispose());
+    const precipitation = createPrecipitation(ctx);
+    cleanups.push(() => precipitation.dispose());
+    const audio = createAudio(ctx, { world, target: vehicle.state, traffic: null });
+    cleanups.push(() => audio.dispose());
 
-    // Order matters: the camera and the HUD read the pose that the vehicle has just interpolated.
-    const systems: readonly GameSystem[] = [vehicle, world, cameraRig, hud];
+    // Order matters: the camera and the HUD read the pose that the vehicle has just interpolated, and rain and
+    // sound surround the camera.
+    const systems: readonly GameSystem[] = [vehicle, world, cameraRig, hud, precipitation, audio];
     const clock = new FixedStepClock(FIXED_DT);
     let last: number | null = null;
 
