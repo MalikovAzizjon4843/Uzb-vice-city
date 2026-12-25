@@ -37,6 +37,11 @@ export interface VehicleState {
   /** Current front wheel angle, radians, positive to the right. */
   readonly steerAngle: number;
   readonly wheelsOnGround: number;
+  /**
+   * Grows by one each time the car is put somewhere instead of driving there. Position and velocity jump
+   * in that moment, so whatever follows them has to start again.
+   */
+  readonly resets: number;
 }
 
 /** Sampled once per simulation step. */

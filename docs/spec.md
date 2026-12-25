@@ -153,6 +153,7 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
   not in the map data. Traffic signals are dark poles until the traffic system switches them.
 - Vehicle: grip comes from `world.surfaceAt`, and returning to the road from `world.nearestRoad`.
   `setInput` replaces the player with any `DriveInputSource`, which is how bots will drive.
+- `VehicleState.resets` grows when the car is put somewhere. The camera jumps then instead of turning slowly.
 - `VehicleState.position` is on the road under the middle of the car, not its centre of mass.
 - The vehicle asks `surfaceAt` for one wheel per step. A body on its roof for 2.5 s, R and the touch button
   all put the car back on `nearestRoad`, or at its last start when there is none.

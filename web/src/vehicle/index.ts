@@ -36,6 +36,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
     rpm: 0,
     steerAngle: 0,
     wheelsOnGround: 0,
+    resets: 0,
   };
   const pose = {
     steerAngle: 0,
@@ -88,6 +89,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn }) => {
     start = at;
     car.reset(at.x, at.z, at.heading);
     flippedFor = 0;
+    state.resets++;
     pose.roll = 0;
     readCar(previous);
     readCar(current);
