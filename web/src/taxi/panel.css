@@ -1,0 +1,157 @@
+.taxi {
+  --taxi-yellow: #ffc21a;
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 6;
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 340px;
+  transform: translateX(-50%);
+  color: #f9fafb;
+  font: 14px/1.3 system-ui, sans-serif;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.taxi [hidden] {
+  display: none !important;
+}
+.taxi-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgb(11 31 38 / 84%);
+}
+.taxi-turn {
+  grid-row: 1 / 3;
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: #4c9dff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+.taxi-title,
+.taxi-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.taxi-title {
+  grid-column: 2;
+  font-size: 16px;
+  font-weight: 700;
+}
+.taxi-price {
+  grid-column: 3;
+  color: var(--taxi-yellow);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.taxi-detail {
+  grid-column: 2 / 4;
+  font-variant-numeric: tabular-nums;
+}
+.taxi-stars {
+  grid-column: 2 / 4;
+  color: var(--taxi-yellow);
+  font-size: 20px;
+  letter-spacing: 3px;
+  line-height: 1.2;
+}
+.taxi-alert {
+  grid-column: 2 / 4;
+  color: #ffb020;
+  font-weight: 600;
+}
+.taxi-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.taxi-actions button {
+  min-width: 110px;
+  height: 44px;
+  padding: 0 14px;
+  border: 2px solid rgb(255 255 255 / 55%);
+  border-radius: 14px;
+  background: rgb(11 31 38 / 72%);
+  color: #f9fafb;
+  font: 600 14px/1 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.taxi-actions .taxi-primary {
+  border-color: var(--taxi-yellow);
+  background: var(--taxi-yellow);
+  color: #111827;
+}
+.taxi-actions button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.taxi-actions kbd {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid currentcolor;
+  border-radius: 5px;
+  font: 600 12px/1.3 system-ui, sans-serif;
+  opacity: 0.75;
+}
+
+/* Phones: the HUD has the top left corner, the camera and sound buttons the top right one. */
+.taxi-touch kbd {
+  display: none;
+}
+.taxi-touch {
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(110px + env(safe-area-inset-right));
+  left: calc(262px + env(safe-area-inset-left));
+  gap: 6px;
+  width: auto;
+  max-width: 340px;
+  margin: 0 auto;
+  transform: none;
+}
+.taxi-touch .taxi-card {
+  padding: 6px 10px;
+}
+/* A portrait screen has no room between them, so the panel goes under both. */
+@media (orientation: portrait) {
+  .taxi-touch {
+    top: calc(176px + env(safe-area-inset-top));
+    right: 14px;
+    left: 14px;
+  }
+}
+/* Small phones on their side: only what the driver needs. */
+@media (orientation: landscape) and (max-width: 700px) {
+  .taxi-touch .taxi-card {
+    column-gap: 6px;
+    font-size: 12px;
+  }
+  .taxi-touch .taxi-title,
+  .taxi-touch .taxi-price {
+    font-size: 13px;
+  }
+  .taxi-touch .taxi-turn {
+    width: 24px;
+    height: 24px;
+  }
+  .taxi-touch .taxi-actions button {
+    min-width: 0;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}

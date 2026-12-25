@@ -10,3 +10,5 @@ export * from './vehicle';
 export * from './camera';
 export * from './weather';
 export * from './traffic';
+export * from './hud';
+export * from './taxi';

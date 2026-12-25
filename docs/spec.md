@@ -118,9 +118,9 @@ and the ground is flat.
 
 ```
 start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createTraffic -> createCamera -> createHud
-         -> createPrecipitation -> createAudio
+         -> createTaxi -> createPrecipitation -> createAudio
 step    weather -> fixedUpdate (all) -> physics.step -> postPhysics (all)          exactly 1/60 s, 0 to 5 per frame
-frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> render
+frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, hud, rain, audio -> render
 ```
 
 - Simulation code uses `dt` from `fixedUpdate`, never the frame time.
@@ -140,6 +140,7 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
 | camera | its button, moves `ctx.camera` | none |
 | weather | `ctx.weather`, rain and splashes | none |
 | audio | all sound, the mute button | none |
+| taxi | orders, the passenger, stop markers, the roof sign, its panel | none |
 | hud | speed, gear, limit, clock, street name, minimap (DOM and 2D canvas) | none |
 
 - World: `loadAround` resolves only when colliders exist too, so the car never appears inside a wall that
@@ -151,7 +152,8 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
   move the player. It rejects when a block still fails after three attempts.
 - A game day takes 24 minutes and starts at 10:00. `setTimeOfDay` jumps, and time goes on from there.
 - Ground, roads and water have no depth of their own. They are painted at y = 0 in `renderOrder` -10 to -7,
-  so keep these numbers free, and draw decals on the road with a higher one. Traffic paints at -6.
+  so keep these numbers free, and draw decals on the road with a higher one. Traffic paints at -6, the taxi's
+  stop ring at -5.
 - World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`.
 - Signals and trees mapped on a carriageway are moved to its edge. Parks and forests also get trees that are
   not in the map data. Traffic signals are
@@ -174,6 +176,11 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
   map is bottom left and the speed bottom right; after the first touch both move to the top left.
 - The minimap turns with the car and draws each nearby block once into a tile, at most one tile per frame.
   The red line is the city border.
+- `HudApi.map` takes one route line and markers for the minimap. One module at a time uses it: the taxi now, races later.
+- `web/src/navigation` finds ways for the player. `RoadMap` remembers the roads of every block seen so far, also of
+  unloaded ones. `RouteField` searches once per target; a route from anywhere is then cheap enough for every frame.
+  The taxi stays on its route while the car is within 5 m of that carriageway, because at a fork the closest road is
+  often the wrong branch. It obeys one-way streets, and there are no turn restrictions in the data.
 - `ctx.weather` is plain numbers that change in place. World turns them into light, haze and wet roads, the
   vehicle multiplies its grip by `weather.grip`, and audio plays rain and thunder. Nobody else writes to it.
 - The weather changes by itself every 2.5 to 5.5 minutes. `?weather=rain` keeps one kind for the whole game
@@ -202,7 +209,30 @@ frame   world.setFocus -> update: vehicle, world, camera, hud, rain, audio -> re
 
 A module that is still a placeholder is marked PLACEHOLDER and can be replaced alone. `?city=sandbox` has blocks with every record type.
 
-## 7. Budgets
+## 7. Taxi
+
+T starts and ends work, E accepts, X refuses or gives up; the panel has the same buttons. An order goes
+searching -> offer (20 s) -> pickup -> boarding -> ride -> receipt. `Shift` in `web/src/taxi/shift.ts` has all the
+rules and draws nothing.
+
+- A stop is on the right side of the street. The car has to stand within 8 m of it. Streets wider than 10 m are
+  entered from that side only.
+- `TaxiLedger` in `web/src/contracts/taxi.ts` is the only way to money and stars: it gets a `RideReport` and answers
+  with a `RideReceipt`. `localLedger.ts` keeps the account in `localStorage` until the server replaces it, in one line
+  of `createGame.ts`. `begin` is called when the passenger gets in, `finish` once at the end, also for an abandoned
+  ride. Nothing in the fare or the stars is random; only the choice of passenger and stops is.
+- `fare.ts` is integer arithmetic only, so the server can repeat it exactly:
+  - fare = (6000 + 3000 per km + 500 per expected minute) x rate, down to a multiple of 500 so'm. The distance is the
+    planned one, not the driven one. The rate is 100 %, +20 from 22:00 to 6:00, +15 in rain, storm, fog or dust.
+  - 5 stars, less 0.75 per hit, 0.1 per second of rough driving after the first 6 s (1.5 at most), 0.04 per second more
+    than 10 km/h over the limit (1 at most) and 0.2 per tenth of the expected time of delay (2 at most), rounded, never
+    under 1. The tip is 15 % for 5 stars and 5 % for 4.
+  - A ride that the player ends early pays nothing and gets 1 star.
+- The rating is the average of the last 50 rides.
+- What the server cannot take from a report without checking: seconds, hits, rough and speeding seconds, and that the
+  order was really offered.
+
+## 8. Budgets
 
 | Budget | Limit | Checked by |
 | --- | --- | --- |
@@ -212,7 +242,7 @@ A module that is still a placeholder is marked PLACEHOLDER and can be replaced a
 
 Rapier's WebAssembly takes about 1.6 MB of the first load.
 
-## 8. Server
+## 9. Server
 
 Java 21, Spring Boot, PostgreSQL, Flyway. Settings come from `DB_URL`, `DB_USER`, `DB_PASSWORD` and
 `FORWARD_HEADERS` (`native` behind a proxy that sets the player's address and https). `/actuator/health` tells
