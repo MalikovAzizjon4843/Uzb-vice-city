@@ -28,7 +28,8 @@ to stop from 100 km/h. Driven in Chromium with keys and emulated touch.
 
 Not checked yet:
 
-- Against real buildings, surfaces, roads and night: the world was still a placeholder.
+- On real city blocks. In `sandbox` crashes up to 200 km/h, walls, grass, return to the road, the camera
+  next to a building and night were checked.
 - On a real phone, in Safari and Firefox, and FPS on the owner's computer.
 
 ## Stage 1B: world

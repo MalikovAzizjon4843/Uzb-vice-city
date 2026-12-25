@@ -92,9 +92,9 @@ export function createCarModel(spec: CarSpec): CarModel {
   root.add(wheels);
 
   // Stays in the scene at zero by day: adding a light recompiles every shader and drops frames.
-  const beam = new SpotLight(0xfff1d0, 0, 70, 0.5, 0.6, 1.4);
+  const beam = new SpotLight(0xfff1d0, 0, 90, 0.55, 0.8, 1.2);
   beam.position.set(0, 0.7, -2.1);
-  beam.target.position.set(0, 0, -16);
+  beam.target.position.set(0, 0, -24);
   root.add(beam, beam.target);
 
   const matrix = new Matrix4();
@@ -118,7 +118,7 @@ export function createCarModel(spec: CarSpec): CarModel {
       const lights = pose.darkness > 0.35;
       lamp.emissiveIntensity = lights ? 2 : 0.05;
       tail.emissiveIntensity = pose.braking ? 2.2 : lights ? 0.6 : 0.05;
-      beam.intensity = lights ? 260 : 0;
+      beam.intensity = lights ? 450 : 0;
     },
     dispose() {
       root.removeFromParent();
