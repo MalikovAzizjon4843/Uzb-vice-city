@@ -1,0 +1,116 @@
+{
+  "cityId": "tashkent",
+  "formatVersion": 1,
+  "sourceDate": "2026-12-24T21:21:14.000Z",
+  "attribution": [
+    "© OpenStreetMap contributors",
+    "Microsoft Building Footprints"
+  ],
+  "blocks": [
+    {
+      "bx": -2,
+      "bz": -2,
+      "bytes": 22381,
+      "hash": "6c33a373af"
+    },
+    {
+      "bx": -1,
+      "bz": -2,
+      "bytes": 15830,
+      "hash": "e5c2feceff"
+    },
+    {
+      "bx": 0,
+      "bz": -2,
+      "bytes": 19320,
+      "hash": "c6fa137216"
+    },
+    {
+      "bx": 1,
+      "bz": -2,
+      "bytes": 12006,
+      "hash": "7d32547253"
+    },
+    {
+      "bx": -2,
+      "bz": -1,
+      "bytes": 21469,
+      "hash": "7476df6a28"
+    },
+    {
+      "bx": -1,
+      "bz": -1,
+      "bytes": 19192,
+      "hash": "e76f492e69"
+    },
+    {
+      "bx": 0,
+      "bz": -1,
+      "bytes": 24122,
+      "hash": "0c485206b6"
+    },
+    {
+      "bx": 1,
+      "bz": -1,
+      "bytes": 19559,
+      "hash": "7acd4838c5"
+    },
+    {
+      "bx": -2,
+      "bz": 0,
+      "bytes": 16962,
+      "hash": "4502ea9448"
+    },
+    {
+      "bx": -1,
+      "bz": 0,
+      "bytes": 21278,
+      "hash": "2994061ac4"
+    },
+    {
+      "bx": 0,
+      "bz": 0,
+      "bytes": 20508,
+      "hash": "cb80102a08"
+    },
+    {
+      "bx": 1,
+      "bz": 0,
+      "bytes": 16588,
+      "hash": "a9fc6f7243"
+    },
+    {
+      "bx": -2,
+      "bz": 1,
+      "bytes": 10141,
+      "hash": "0a9a84db4d"
+    },
+    {
+      "bx": -1,
+      "bz": 1,
+      "bytes": 14688,
+      "hash": "e77761ab84"
+    },
+    {
+      "bx": 0,
+      "bz": 1,
+      "bytes": 12904,
+      "hash": "3d1ad7d3c2"
+    },
+    {
+      "bx": 1,
+      "bz": 1,
+      "bytes": 13716,
+      "hash": "95748d448e"
+    }
+  ],
+  "spawns": [
+    {
+      "id": "markaz",
+      "name": "Markaz",
+      "x": -36.1875,
+      "z": 111.59375,
+      "heading": 1.884416979011595
+    }
+  ]
+}
