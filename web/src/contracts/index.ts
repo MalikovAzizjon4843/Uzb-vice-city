@@ -12,3 +12,4 @@ export * from './weather';
 export * from './traffic';
 export * from './hud';
 export * from './taxi';
+export * from './race';

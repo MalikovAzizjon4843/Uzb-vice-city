@@ -35,6 +35,21 @@ describe('weather', () => {
     expect(weather.state.clouds).toBeCloseTo(clouds, 5);
   });
 
+  it('holds a kind at once for a race and goes on from there', () => {
+    const weather = createWeather({ random: seeded(5) });
+    run(weather, 400);
+    weather.hold('storm');
+    const { grip, visibility } = weather.state;
+    expect(weather.state).toMatchObject({ kind: 'storm', wetness: 1 });
+    run(weather, 900);
+    expect(weather.state.kind).toBe('storm');
+    expect(weather.state.grip).toBeCloseTo(grip, 5);
+    expect(weather.state.visibility).toBeCloseTo(visibility, 3);
+    weather.hold(null);
+    run(weather, 400);
+    expect(weather.state.kind).not.toBe('storm');
+  });
+
   it('changes by itself, smoothly, within its limits, and shows every kind in the end', () => {
     const weather = createWeather({ random: seeded(11) });
     const seen = new Set<WeatherKind>();

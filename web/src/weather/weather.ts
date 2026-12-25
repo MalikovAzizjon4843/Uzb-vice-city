@@ -44,6 +44,11 @@ export interface Weather {
   readonly state: WeatherState;
   /** Heads for another weather. It then lasts as long as any other. */
   set(kind: WeatherKind): void;
+  /**
+   * Switches to a kind at once and keeps it, so that everybody in a race has the same grip. Null lets the weather
+   * go on from there.
+   */
+  hold(kind: WeatherKind | null): void;
   fixedUpdate(dt: number): void;
 }
 
@@ -59,10 +64,11 @@ export function createWeather({ forced = null, random = Math.random }: WeatherOp
   const between = (min: number, max: number): number => min + (max - min) * random();
   const first = forced ?? 'clear';
   const start = TARGETS[first];
+  let held: WeatherKind | null = null;
   const state = {
     kind: first,
     ...start,
-    wetness: start.rain > 0 ? 1 : 0,
+    wetness: wetnessOf(start),
     grip: 1,
     lightning: 0,
     strikes: 0,
@@ -101,9 +107,17 @@ export function createWeather({ forced = null, random = Math.random }: WeatherOp
   return {
     state,
     set,
+    hold(kind) {
+      held = kind;
+      if (!kind) return set(forced ?? state.kind);
+      const target = TARGETS[kind];
+      Object.assign(state, target, { kind, wetness: wetnessOf(target) });
+      density = 1 / target.visibility;
+      updateGrip();
+    },
     fixedUpdate(dt) {
       left -= dt;
-      if (left <= 0 && !forced) set(pick(NEXT[state.kind], random()));
+      if (left <= 0 && !forced && !held) set(pick(NEXT[state.kind], random()));
       const target = TARGETS[state.kind];
       const k = 1 - Math.exp(-dt / CHANGE_TIME);
       state.clouds += (target.clouds - state.clouds) * k;
@@ -122,6 +136,11 @@ export function createWeather({ forced = null, random = Math.random }: WeatherOp
       strike(dt);
     },
   };
+}
+
+/** How wet the ground is after a long time of it. */
+function wetnessOf({ rain }: Target): number {
+  return rain > 0 ? 1 : 0;
 }
 
 /** Two beats, then a fading glow. Never more than that, because fast flicker can hurt some people. */

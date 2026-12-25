@@ -14,6 +14,8 @@ export interface VehicleApi extends GameSystem {
    * The ids are in web/src/vehicle/cars.ts.
    */
   setCar(carId: string): void;
+  /** While held the car stands on its brakes and ignores the player, for example before a race. */
+  hold(held: boolean): void;
   /** Replaces the player's controls, for example with a bot. */
   setInput(source: DriveInputSource): void;
 }

@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { headingOf } from '../contracts/geo';
-import type { CreateVehicle, DriveInputSource } from '../contracts/vehicle';
+import type { CreateVehicle, DriveInput, DriveInputSource } from '../contracts/vehicle';
 import type { Surface } from '../contracts/world';
 import type { CarModel } from './carModel';
 import { createCarModel } from './carModel';
@@ -21,6 +21,8 @@ const LIGHTS_DARKNESS = 0.35;
 const LIGHTS_VISIBILITY = 600;
 /** Body lean per m/s² of sideways acceleration, radians. */
 const LEAN = 0.006;
+/** What a held car gets instead of the player's input. */
+const STAND: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 
 export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId }) => {
   const build = ({ spec }: Car): { car: CarPhysics; model: CarModel } => {
@@ -105,7 +107,9 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
   reset(spawn);
 
   const isFree = (at: Placement): boolean => car.isFree(at.x, at.z, at.heading);
+  let held = false;
   const returnToRoad = (): void => {
+    if (held) return;
     const { x, z } = current.position;
     reset(findReturn((...at) => world.nearestRoad(...at), x, z, state.heading, ROAD_SEARCH, isFree) ?? start);
   };
@@ -131,6 +135,9 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
       if (isFree(here)) reset(here);
       else returnToRoad();
     },
+    hold(next) {
+      held = next;
+    },
     setInput(source) {
       // The player's keys and buttons must not touch a car that something else drives.
       if (source !== player) player.dispose();
@@ -140,7 +147,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
       flippedFor = car.uprightness < 0.4 && Math.abs(car.speed) < 3 ? flippedFor + dt : 0;
       if (flippedFor > FLIPPED_LIMIT || current.position.y < -5) returnToRoad();
       car.weatherGrip = ctx.weather.grip;
-      car.step(dt, input.sample());
+      car.step(dt, held ? STAND : input.sample());
     },
     postPhysics() {
       car.afterStep();

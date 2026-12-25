@@ -57,6 +57,7 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
 
   let time = 0;
   let resets = -1;
+  let active = true;
   const frustum = new Frustum();
   const view = new Matrix4();
   const corner = new Vector3();
@@ -109,6 +110,15 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    setActive(next) {
+      if (active === next) return;
+      active = next;
+      // Everything appears again as after a start, also in plain sight.
+      resets = -1;
+      if (active) return;
+      for (const car of [...cars.cars]) cars.remove(car);
+      for (const walker of [...walkers.walkers]) walkers.remove(walker);
+    },
     fixedUpdate(dt) {
       time += dt;
       around.time = time;
@@ -121,7 +131,7 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
         const close = (c: Car): boolean => Math.hypot(c.x - player.x, c.z - player.z) < LANDING;
         for (const car of cars.cars.filter(close)) cars.remove(car);
       }
-      population.step(around, world.timeOfDay, ctx.weather, settled);
+      if (active) population.step(around, world.timeOfDay, ctx.weather, settled);
       collectObstacles();
       cars.step(dt, around);
       walkers.step(dt, around);

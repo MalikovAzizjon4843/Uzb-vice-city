@@ -75,6 +75,10 @@ export class Minimap implements MapOverlay {
     drawNorth(ctx, heading, half);
     for (const marker of this.#markers) {
       const p = placeMarker(marker, { x, z, heading, radius });
+      if (marker.kind === 'racer') {
+        if (Math.hypot(marker.x - x, marker.z - z) < radius) drawRacer(ctx, marker.color, p.x * half, p.y * half, half * 0.07);
+        continue;
+      }
       drawMarker(ctx, marker.kind, p.x * half, p.y * half, half * MARKER_SIZE);
     }
     drawCar(ctx, size * 0.055);
@@ -110,7 +114,7 @@ function drawRoute(ctx: CanvasRenderingContext2D, points: FlatPoints, width: num
   ctx.stroke();
 }
 
-function drawMarker(ctx: CanvasRenderingContext2D, kind: MapMarker['kind'], x: number, y: number, r: number): void {
+function drawMarker(ctx: CanvasRenderingContext2D, kind: 'person' | 'flag', x: number, y: number, r: number): void {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = kind === 'person' ? '#ffc21a' : '#4ade80';
@@ -131,6 +135,16 @@ function drawMarker(ctx: CanvasRenderingContext2D, kind: MapMarker['kind'], x: n
   ctx.lineTo(x + r * 0.55, y - r * 0.25);
   ctx.lineTo(x - r * 0.24, y + r * 0.1);
   ctx.fill();
+}
+
+function drawRacer(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = r * 0.45;
+  ctx.strokeStyle = '#0b1f26';
+  ctx.stroke();
 }
 
 function drawCar(ctx: CanvasRenderingContext2D, r: number): void {

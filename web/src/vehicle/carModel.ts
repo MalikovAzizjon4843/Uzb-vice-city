@@ -38,15 +38,20 @@ export interface CarModel {
   dispose(): void;
 }
 
-/** A made-up car built from code. Six draw calls. */
-export function createCarModel(spec: CarSpec): CarModel {
+/**
+ * A made-up car built from code. Six draw calls. `headlight` is the light that
+ * falls on the road. Only the player's car has one, because each costs every pixel on the screen; without it only the
+ * largest part casts a shadow as well.
+ */
+export function createCarModel(spec: CarSpec, { headlight = true } = {}): CarModel {
   const root = new Group();
   const body = new Group();
   root.add(body);
   const parts: { geometry: BufferGeometry; material: MeshStandardMaterial }[] = [];
   const add = (geometry: BufferGeometry, material: MeshStandardMaterial): Mesh => {
     const mesh = new Mesh(geometry, material);
-    mesh.castShadow = true;
+    // The painted body is the first part.
+    mesh.castShadow = headlight || parts.length === 0;
     mesh.receiveShadow = true;
     body.add(mesh);
     parts.push({ geometry, material });
@@ -92,7 +97,7 @@ export function createCarModel(spec: CarSpec): CarModel {
   const wheelMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
   const wheels = new InstancedMesh(wheelGeometry, wheelMaterial, WHEEL_COUNT);
   wheels.instanceMatrix.setUsage(DynamicDrawUsage);
-  wheels.castShadow = true;
+  wheels.castShadow = headlight;
   // Always next to the body, so a separate visibility test is not worth its bounding sphere.
   wheels.frustumCulled = false;
   root.add(wheels);
@@ -101,7 +106,7 @@ export function createCarModel(spec: CarSpec): CarModel {
   const beam = new SpotLight(0xfff1d0, 0, 90, 0.55, 0.8, 1.2);
   beam.position.set(0, nose + 0.04, -l + 0.05);
   beam.target.position.set(0, 0, -24);
-  root.add(beam, beam.target);
+  if (headlight) root.add(beam, beam.target);
 
   const matrix = new Matrix4();
   const rotation = new Quaternion();

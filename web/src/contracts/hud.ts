@@ -14,6 +14,9 @@ export interface MapOverlay {
   setMarkers(markers: readonly MapMarker[]): void;
 }
 
-export interface MapMarker extends PlanePoint {
-  readonly kind: 'person' | 'flag';
-}
+export type MapMarker = PlanePoint &
+  (
+    | { readonly kind: 'person' | 'flag' }
+    /** Another car in a race, a dot of its colour. It is not shown on the edge. */
+    | { readonly kind: 'racer'; readonly color: string }
+  );

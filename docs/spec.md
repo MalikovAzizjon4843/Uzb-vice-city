@@ -124,9 +124,9 @@ and the ground is flat.
 
 ```
 start   renderer -> physics -> createWorld -> world.loadAround(spawn) -> createVehicle -> createTraffic -> createCamera -> createHud
-         -> createTaxi -> createPrecipitation -> createAudio
+         -> createTaxi -> createRace -> createPrecipitation -> createAudio
 step    weather -> fixedUpdate (all) -> physics.step -> postPhysics (all)          exactly 1/60 s, 0 to 5 per frame
-frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, hud, rain, audio -> render
+frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, hud, rain, audio -> render
 ```
 
 - Simulation code uses `dt` from `fixedUpdate`, never the frame time.
@@ -147,6 +147,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, hud, ra
 | weather | `ctx.weather`, rain and splashes | none |
 | audio | all sound, the mute button | none |
 | taxi | orders, the passenger, stop markers, the roof sign, its panel | none |
+| race | the other racers, the gates, its panel | none |
 | hud | speed, gear, limit, clock, street name, minimap (DOM and 2D canvas) | none |
 
 - World: `loadAround` resolves only when colliders exist too, so the car never appears inside a wall that
@@ -165,7 +166,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, hud, ra
   not in the map data. Traffic signals are
   drawn and switched by the traffic module.
 - Vehicle: grip comes from `world.surfaceAt`, and returning to the road from `world.nearestRoad`.
-  `setInput` replaces the player with any `DriveInputSource`, which is how bots will drive.
+  `setInput` replaces the player with any `DriveInputSource`, and `hold` keeps the car on its brakes before a start.
 - Cars are listed in `web/src/vehicle/cars.ts`, which loads neither three.js nor Rapier, so menus may import it.
   `carId` of `createVehicle` picks one and `setCar` swaps it in place. The server knows only ids and prices.
 - Every car stays below 70 m/s: the server treats anything faster as cheating.
@@ -182,13 +183,14 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, hud, ra
   map is bottom left and the speed bottom right; after the first touch both move to the top left.
 - The minimap turns with the car and draws each nearby block once into a tile, at most one tile per frame.
   The red line is the city border.
-- `HudApi.map` takes one route line and markers for the minimap. One module at a time uses it: the taxi now, races later.
+- `HudApi.map` takes one route line and markers for the minimap. One module at a time uses it: the taxi, or a race.
 - `web/src/navigation` finds ways for the player. `RoadMap` remembers the roads of every block seen so far, also of
   unloaded ones. `RouteField` searches once per target; a route from anywhere is then cheap enough for every frame.
   The taxi stays on its route while the car is within 5 m of that carriageway, because at a fork the closest road is
   often the wrong branch. It obeys one-way streets, and there are no turn restrictions in the data.
 - `ctx.weather` is plain numbers that change in place. World turns them into light, haze and wet roads, the
   vehicle multiplies its grip by `weather.grip`, and audio plays rain and thunder. Nobody else writes to it.
+  `Weather.hold(kind)` keeps one kind at once, for a race, and `hold(null)` lets it change again.
 - The weather changes by itself every 2.5 to 5.5 minutes. `?weather=rain` keeps one kind for the whole game
   (`clear`, `cloudy`, `rain`, `storm`, `fog`, `dust`). There is no snow, because the season is fixed: late spring.
 - Audio only reads: `VehicleState`, `surfaceAt`, `ctx.weather`, `TrafficApi`. It finds the player's hits from
@@ -211,6 +213,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, hud, ra
 - Pedestrians have no colliders. They react to the player's position and speed, and cars brake for them.
 - Cars and people appear and disappear out of sight or far away. Their number follows the hour and the weather;
   touch devices get about half. Limits are in `traffic/index.ts`.
+- `TrafficApi.setActive(false)` empties the streets for a race. Traffic lights go on.
 - Extra debug lines: `ctx.debug.set('Blocks', 9)`.
 
 A module that is still a placeholder is marked PLACEHOLDER and can be replaced alone. `?city=sandbox` has blocks with every record type.
@@ -299,3 +302,13 @@ whether it runs.
   length of the race divided by 3 km. The wallet entry has the kind `race` and the id of the run.
 - Weather and hour come from the server, so all have the same grip and the same light.
 - Whoever loses the connection during a race is out of it.
+
+In the browser:
+
+- `session.ts` holds the connection and what the menu shows (Vue refs, changed by a few messages a minute). What
+  changes every frame goes from it to `RaceApi` in the game, past Vue. `?room=CODE` in the address joins that room.
+- The browser is connected only while the race tab is open or the player is in a room.
+- `ServerClock` learns the server's time from the quickest pings. The start, the times and the positions use it.
+- Rivals are shown 180 ms in the past, between two known places. Without news they drive straight on for a short time.
+- From `begin` to `end` the race turns off traffic and the taxi, holds the weather and uses the minimap. `end` gives
+  everything back, also when the connection breaks.

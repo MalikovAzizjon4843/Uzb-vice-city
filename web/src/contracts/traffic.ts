@@ -8,6 +8,8 @@ export interface TrafficApi extends GameSystem {
   readonly cars: readonly TrafficCar[];
   /** Pedestrians that exist now. The objects change in place and are reused. */
   readonly walkers: readonly Walker[];
+  /** False empties the streets at once, for a race. The lights keep working. */
+  setActive(active: boolean): void;
   /** Returns the unsubscribe function. */
   onEvent(listener: (event: TrafficEvent) => void): () => void;
 }
