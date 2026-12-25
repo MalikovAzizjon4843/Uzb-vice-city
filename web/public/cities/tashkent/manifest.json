@@ -10,98 +10,98 @@
     {
       "bx": -2,
       "bz": -2,
-      "bytes": 22381,
-      "hash": "6c33a373af"
+      "bytes": 22315,
+      "hash": "9cd498473f"
     },
     {
       "bx": -1,
       "bz": -2,
-      "bytes": 15830,
-      "hash": "e5c2feceff"
+      "bytes": 15768,
+      "hash": "04efdf7274"
     },
     {
       "bx": 0,
       "bz": -2,
-      "bytes": 19320,
-      "hash": "c6fa137216"
+      "bytes": 19281,
+      "hash": "6d213cfb32"
     },
     {
       "bx": 1,
       "bz": -2,
-      "bytes": 12006,
-      "hash": "7d32547253"
+      "bytes": 11994,
+      "hash": "9675ca1e1e"
     },
     {
       "bx": -2,
       "bz": -1,
-      "bytes": 21469,
-      "hash": "7476df6a28"
+      "bytes": 21337,
+      "hash": "b8c9c494a5"
     },
     {
       "bx": -1,
       "bz": -1,
-      "bytes": 19192,
-      "hash": "e76f492e69"
+      "bytes": 19180,
+      "hash": "40d63dc23e"
     },
     {
       "bx": 0,
       "bz": -1,
-      "bytes": 24122,
-      "hash": "0c485206b6"
+      "bytes": 24095,
+      "hash": "15a59d6437"
     },
     {
       "bx": 1,
       "bz": -1,
-      "bytes": 19559,
-      "hash": "7acd4838c5"
+      "bytes": 19497,
+      "hash": "1e83c6780a"
     },
     {
       "bx": -2,
       "bz": 0,
-      "bytes": 16962,
-      "hash": "4502ea9448"
+      "bytes": 16935,
+      "hash": "fa07e9038f"
     },
     {
       "bx": -1,
       "bz": 0,
-      "bytes": 21278,
-      "hash": "2994061ac4"
+      "bytes": 21212,
+      "hash": "9e40940886"
     },
     {
       "bx": 0,
       "bz": 0,
-      "bytes": 20508,
-      "hash": "cb80102a08"
+      "bytes": 20409,
+      "hash": "4f74e45363"
     },
     {
       "bx": 1,
       "bz": 0,
-      "bytes": 16588,
-      "hash": "a9fc6f7243"
+      "bytes": 16584,
+      "hash": "5d8ecd6034"
     },
     {
       "bx": -2,
       "bz": 1,
       "bytes": 10141,
-      "hash": "0a9a84db4d"
+      "hash": "e106a7cbf3"
     },
     {
       "bx": -1,
       "bz": 1,
       "bytes": 14688,
-      "hash": "e77761ab84"
+      "hash": "2057b1f927"
     },
     {
       "bx": 0,
       "bz": 1,
-      "bytes": 12904,
-      "hash": "3d1ad7d3c2"
+      "bytes": 12914,
+      "hash": "1fd813f314"
     },
     {
       "bx": 1,
       "bz": 1,
-      "bytes": 13716,
-      "hash": "95748d448e"
+      "bytes": 13712,
+      "hash": "da425635fc"
     }
   ],
   "spawns": [
