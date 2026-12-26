@@ -1,207 +1,196 @@
-import type { BufferGeometry, Scene } from 'three';
+import type { BufferGeometry, Frustum, MeshStandardMaterial, Scene } from 'three';
 import {
-  AdditiveBlending, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, PlaneGeometry,
-  Quaternion, ShaderMaterial, UniformsLib, UniformsUtils, Vector3,
+  AdditiveBlending, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Quaternion,
+  ShaderMaterial, Sphere, UniformsLib, UniformsUtils, Vector3,
 } from 'three';
+import type { Reflections } from '../vehicle/model/carMaterial';
+import { createCarMaterial } from '../vehicle/model/carMaterial';
+import { FAR, NEAR } from '../vehicle/model/detail';
 import { ContactShadows } from '../world/contactShadow';
+import { CAR_LOOKS } from './carLooks';
+import { trafficCar } from './carShape';
 import { CAR_TYPES } from './carTypes';
 import type { Car } from './cars';
-import { box, cylinder, merge, part, taper } from './shapes';
 
-/** Parts that the shader treats differently. */
-const Part = { Plain: 0, Paint: 1, Head: 2, Tail: 3, Left: 4, Right: 5 } as const;
+/** Cars closer to the camera than this have arches, window frames and round wheels. Metres, at full quality. */
+const NEAR_RANGE = 42;
+/** No car reaches farther from its middle. */
+const CAR_RADIUS = 2.8;
 
-const GLASS = 0x18222c;
-const TRIM = 0x15171a;
-const RUBBER = 0x111214;
-const RIM = 0x8b9096;
-const LAMP = 0xdfe3e6;
-const RED = 0x7d0606;
-const AMBER = 0xb8650f;
-/** The body is drawn a little inside its lane markings but wheels must touch the road. */
-const WHEEL = 0.31;
-
-/** Heights of sills, waist, window tops and roof, and how far the cabin reaches. Fractions of half the length. */
-interface Style {
-  readonly waist: number;
-  readonly hood: number;
-  readonly cabinFront: number;
-  readonly cabinBack: number;
-  readonly roofFront: number;
-  readonly roofBack: number;
-  readonly clearance: number;
+export interface CarFrame {
+  readonly alpha: number;
+  readonly time: number;
+  /** Headlights are on. */
+  readonly lit: boolean;
+  /** What the camera sees, and where it is. */
+  readonly frustum: Frustum;
+  readonly eye: Vector3;
+  /** Share of the full distance for fine models. */
+  readonly detail: number;
 }
 
-const STYLES: readonly Style[] = [
-  { waist: 0.86, hood: 0.78, cabinFront: -0.42, cabinBack: 0.74, roofFront: -0.08, roofBack: 0.42, clearance: 0.24 },
-  { waist: 0.88, hood: 0.82, cabinFront: -0.5, cabinBack: 0.98, roofFront: -0.14, roofBack: 0.8, clearance: 0.22 },
-  { waist: 0.98, hood: 0.98, cabinFront: -0.97, cabinBack: 0.98, roofFront: -0.68, roofBack: 0.93, clearance: 0.24 },
-  { waist: 1.02, hood: 0.98, cabinFront: -0.44, cabinBack: 0.98, roofFront: -0.18, roofBack: 0.86, clearance: 0.34 },
-];
+/** Copies of one model with the attribute `state`: brake, left and right indicator, turn of the wheels. */
+class Fleet {
+  readonly mesh: InstancedMesh;
+  readonly #state: InstancedBufferAttribute;
 
-function carGeometry(index: number): BufferGeometry {
-  const { halfLength: l, halfWidth: w, height } = CAR_TYPES[index]!;
-  const s = STYLES[index]!;
-  const roof = height - 0.07;
-  const cabinLow = { y: s.waist, w: w - 0.07, front: l * s.cabinFront, back: l * s.cabinBack };
-  const cabinHigh = { y: roof, w: w - 0.2, front: l * s.roofFront, back: l * s.roofBack };
-  const at = (y: number, grow = 0): { y: number; w: number; front: number; back: number } => {
-    const t = (y - s.waist) / (roof - s.waist);
-    const mix = (a: number, b: number): number => a + (b - a) * t;
-    return {
-      y, w: mix(cabinLow.w, cabinHigh.w) + grow,
-      front: mix(cabinLow.front, cabinHigh.front) - grow, back: mix(cabinLow.back, cabinHigh.back) + grow,
-    };
-  };
-  const middle = (s.clearance + s.hood) / 2;
-  const parts = [
-    // Two tapers make the sides bulge a little, which catches the light.
-    part(taper({ y: s.clearance, w: w - 0.05, front: -l + 0.1, back: l - 0.1 }, { y: middle, w, front: -l, back: l }), 0xffffff, Part.Paint),
-    part(taper({ y: middle, w, front: -l, back: l }, { y: s.hood, w: w - 0.03, front: -l + 0.07, back: l - 0.04 }), 0xffffff, Part.Paint),
-    part(taper({ y: s.hood, w: w - 0.03, front: l * s.cabinFront - 0.12, back: l - 0.04 }, cabinLow), 0xffffff, Part.Paint),
-    part(taper(cabinLow, cabinHigh), GLASS),
-    part(taper(at(roof - 0.01, 0.015), { ...cabinHigh, y: height, w: cabinHigh.w - 0.05, front: cabinHigh.front + 0.08, back: cabinHigh.back - 0.06 }), 0xffffff, Part.Paint),
-    part(box(w * 1.7, 0.14, 0.06, 0, s.clearance + 0.1, -l + 0.01), TRIM),
-    part(box(w * 1.7, 0.14, 0.06, 0, s.clearance + 0.1, l - 0.01), TRIM),
-    part(box(w * 0.9, 0.12, 0.04, 0, middle + 0.06, -l), TRIM),
-    part(box(0.46, 0.11, 0.02, 0, middle, l + 0.005), 0xe8e8e4),
-  ];
-  // Door pillars in body colour.
-  const pillar = (z: number): BufferGeometry[] =>
-    [-1, 1].map((side) => {
-      const g = taper({ y: s.waist, w: 0.02, front: z - 0.05, back: z + 0.05 }, { y: roof, w: 0.02, front: z - 0.04, back: z + 0.04 });
-      const p = g.getAttribute('position');
-      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + side * (at(p.getY(i)).w - 0.005));
-      g.computeVertexNormals();
-      return part(g, 0xffffff, Part.Paint);
-    });
-  parts.push(...pillar(l * (s.roofFront + s.roofBack) * 0.5), ...pillar(l * s.roofBack * 0.98));
-  for (const side of [-1, 1]) {
-    const blink = side < 0 ? Part.Left : Part.Right;
-    parts.push(
-      part(box(0.34, 0.14, 0.05, side * (w - 0.24), middle + 0.08, -l + 0.02), LAMP, Part.Head),
-      part(box(0.12, 0.14, 0.07, side * (w - 0.05), middle + 0.08, -l + 0.06), AMBER, blink),
-      part(box(0.3, 0.16, 0.05, side * (w - 0.22), middle + 0.1, l - 0.01), RED, Part.Tail),
-      part(box(0.12, 0.16, 0.07, side * (w - 0.05), middle + 0.1, l - 0.04), AMBER, blink),
-      part(box(0.16, 0.11, 0.08, side * (w + 0.05), s.waist + 0.08, at(s.waist + 0.08).front + 0.12), TRIM),
-    );
-    for (const z of [-l * 0.6, l * 0.6]) {
-      parts.push(
-        part(cylinder(WHEEL, WHEEL, 0.2, 14).rotateZ(Math.PI / 2).translate(side * (w - 0.1), WHEEL, z), RUBBER),
-        part(cylinder(WHEEL * 0.6, WHEEL * 0.6, 0.02, 8).rotateZ(Math.PI / 2).translate(side * (w + 0.005), WHEEL, z), RIM),
-      );
-    }
+  constructor(geometry: BufferGeometry, material: MeshStandardMaterial, capacity: number) {
+    this.#state = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
+    geometry.setAttribute('state', this.#state);
+    this.mesh = new InstancedMesh(geometry, material, capacity);
+    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.mesh.setColorAt(0, new Color());
+    this.mesh.receiveShadow = true;
+    // Only cars that the camera sees are counted, and the shadow needs the others too.
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
   }
-  return merge(parts);
+
+  set(i: number, p: Placed): void {
+    this.mesh.setMatrixAt(i, p.matrix);
+    this.mesh.setColorAt(i, p.color);
+    this.#state.setXYZW(i, p.brake, p.left, p.right, p.roll);
+  }
+
+  upload(): void {
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
+    this.#state.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.dispose();
+  }
 }
 
-/** Copies of one model. `state` is brake, left and right indicator for each. */
+/** One car in this frame. */
+interface Placed {
+  readonly matrix: Matrix4;
+  readonly color: Color;
+  type: number;
+  seen: boolean;
+  near: boolean;
+  brake: number;
+  left: number;
+  right: number;
+  roll: number;
+}
+
+/**
+ * Draws all cars, two models for each type. The simple one also throws the shadow of the fine one, so a near car is not
+ * drawn finely three times.
+ */
 export class CarView {
-  readonly #meshes: readonly InstancedMesh[];
-  readonly #states: readonly InstancedBufferAttribute[];
-  readonly #material: MeshLambertMaterial;
+  readonly #near: readonly Fleet[];
+  readonly #far: readonly Fleet[];
+  /** Cars of a type with a shadow, whether they are seen or not. */
+  readonly #shadows: number[] = CAR_TYPES.map(() => 0);
+  readonly #material: MeshStandardMaterial;
+  readonly #night: { value: number };
   readonly #beams: InstancedMesh<PlaneGeometry, ShaderMaterial>;
   readonly #contacts: ContactShadows;
-  readonly #night = { value: 0 };
-  readonly #scene: Scene;
-  readonly #matrix = new Matrix4();
+  readonly #placed: Placed[];
   readonly #position = new Vector3();
   readonly #turn = new Quaternion();
   readonly #next = new Quaternion();
-  readonly #color = new Color();
+  readonly #sphere = new Sphere(new Vector3(), CAR_RADIUS);
 
-  constructor(scene: Scene, capacity: number) {
-    this.#scene = scene;
-    this.#material = carMaterial(this.#night);
-    this.#states = CAR_TYPES.map(() => new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage));
-    this.#meshes = CAR_TYPES.map((_, i) => {
-      const geometry = carGeometry(i);
-      geometry.setAttribute('state', this.#states[i]!);
-      const mesh = new InstancedMesh(geometry, this.#material, capacity);
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.setColorAt(0, this.#color);
+  constructor(scene: Scene, capacity: number, reflections: Reflections) {
+    const { material, night } = createCarMaterial({ reflections, fleet: true });
+    this.#material = material;
+    this.#night = night;
+    this.#near = CAR_LOOKS.map((look) => new Fleet(trafficCar(look, NEAR), material, capacity));
+    this.#far = CAR_LOOKS.map((look) => new Fleet(trafficCar(look, FAR), material, capacity));
+    this.#far.forEach(({ mesh }, type) => {
+      let seen = 0;
       mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      mesh.count = 0;
-      scene.add(mesh);
-      return mesh;
+      mesh.onBeforeShadow = () => {
+        seen = mesh.count;
+        mesh.count = this.#shadows[type]!;
+      };
+      mesh.onAfterShadow = () => void (mesh.count = seen);
     });
+    for (const { mesh } of [...this.#near, ...this.#far]) scene.add(mesh);
+    this.#placed = Array.from({ length: capacity }, () => ({
+      matrix: new Matrix4(), color: new Color(), type: 0, seen: false, near: false, brake: 0, left: 0, right: 0, roll: 0,
+    }));
     this.#contacts = new ContactShadows(scene, capacity);
     this.#beams = createBeams(capacity);
     scene.add(this.#beams);
   }
 
-  update(cars: readonly Car[], alpha: number, time: number, lit: boolean): void {
-    const counts = CAR_TYPES.map(() => 0);
+  update(cars: readonly Car[], { alpha, time, lit, frustum, eye, detail }: CarFrame): void {
     this.#night.value = lit ? 1 : 0;
     const blink = time % 0.8 < 0.45 ? 1 : 0;
     let beams = 0;
-    let placed = 0;
-    for (const car of cars) {
+    cars.forEach((car, n) => {
       const { before: a, now: b } = car;
       const mix = (from: number, to: number): number => from + (to - from) * alpha;
       this.#position.set(mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z));
       this.#turn.set(a.qx, a.qy, a.qz, a.qw).slerp(this.#next.set(b.qx, b.qy, b.qz, b.qw), alpha);
-      this.#matrix.compose(this.#position, this.#turn, ONE);
       const { halfWidth, halfLength } = CAR_TYPES[car.type]!;
-      this.#contacts.place(placed++, this.#position, this.#turn, halfWidth - 0.05, halfLength - 0.1);
-      const mesh = this.#meshes[car.type]!;
-      const i = counts[car.type]!++;
-      mesh.setMatrixAt(i, this.#matrix);
-      mesh.setColorAt(i, this.#color.set(car.color));
+      this.#contacts.place(n, this.#position, this.#turn, halfWidth - 0.05, halfLength - 0.1);
+      const p = this.#placed[n]!;
+      p.matrix.compose(this.#position, this.#turn, ONE);
+      p.color.set(car.color);
+      p.type = car.type;
+      p.near = this.#position.distanceTo(eye) < NEAR_RANGE * detail;
+      this.#sphere.center.copy(this.#position).y += 0.8;
+      p.seen = frustum.intersectsSphere(this.#sphere);
       // Both indicators blink on a car that was hit.
       const hazard = car.mode === 'loose' && car.speed < 1;
       const side = (s: number): number => (hazard || car.signal === s ? blink : 0);
-      this.#states[car.type]!.setXYZ(i, car.braking ? 1 : 0, side(-1), side(1));
-      if (lit && car.mode === 'driving') this.#beams.setMatrixAt(beams++, this.#matrix);
-    }
-    this.#meshes.forEach((mesh, i) => {
-      mesh.count = counts[i]!;
-      mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.instanceColor!.needsUpdate = true;
-      this.#states[i]!.needsUpdate = true;
+      p.brake = car.braking ? 1 : 0;
+      p.left = side(-1);
+      p.right = side(1);
+      p.roll = (car.odometer / CAR_LOOKS[car.type]!.wheel.radius) % (Math.PI * 2);
+      if (lit && car.mode === 'driving') this.#beams.setMatrixAt(beams++, p.matrix);
     });
-    this.#contacts.count = placed;
+    CAR_TYPES.forEach((_, type) => this.#fill(type, cars.length));
+    this.#contacts.count = cars.length;
     this.#beams.count = beams;
     this.#beams.visible = beams > 0;
     this.#beams.instanceMatrix.needsUpdate = true;
   }
 
-  dispose(): void {
-    for (const mesh of [...this.#meshes, this.#beams]) {
-      this.#scene.remove(mesh);
-      mesh.geometry.dispose();
-      mesh.dispose();
+  /** The simple model gets the cars that are seen as such first, and after them those that only throw a shadow. */
+  #fill(type: number, count: number): void {
+    const near = this.#near[type]!, far = this.#far[type]!;
+    let fine = 0, simple = 0;
+    for (let i = 0; i < count; i++) {
+      const p = this.#placed[i]!;
+      if (p.type !== type || !p.seen) continue;
+      if (p.near) near.set(fine++, p);
+      else far.set(simple++, p);
     }
+    let shadows = simple;
+    for (let i = 0; i < count; i++) {
+      const p = this.#placed[i]!;
+      if (p.type === type && (p.near || !p.seen)) far.set(shadows++, p);
+    }
+    near.mesh.count = fine;
+    near.mesh.visible = fine > 0;
+    far.mesh.count = simple;
+    far.mesh.visible = shadows > 0;
+    this.#shadows[type] = shadows;
+    near.upload();
+    far.upload();
+  }
+
+  dispose(): void {
+    for (const fleet of [...this.#near, ...this.#far]) fleet.dispose();
+    this.#beams.removeFromParent();
+    this.#beams.geometry.dispose();
+    this.#beams.dispose();
+    this.#beams.material.dispose();
     this.#contacts.dispose();
     this.#material.dispose();
-    this.#beams.material.dispose();
   }
 }
 
 const ONE = new Vector3(1, 1, 1);
-
-function carMaterial(night: { value: number }): MeshLambertMaterial {
-  const material = new MeshLambertMaterial({ vertexColors: true });
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms['uNight'] = night;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float part;\nattribute vec3 state;\nvarying float vGlow;\nuniform float uNight;')
-      // The instance colour is the paint. Glass, lamps and tyres keep their own.
-      .replace(
-        '#include <color_vertex>',
-        `vColor.rgb = part > 0.5 && part < 1.5 ? instanceColor.rgb : color.rgb;
-        vGlow = part < 1.5 ? 0.0 : part < 2.5 ? uNight * 2.5 : part < 3.5 ? max(uNight * 1.2, state.x * 4.0) : part < 4.5 ? state.y * 3.0 : state.z * 3.0;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vGlow;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vGlow;');
-  };
-  material.customProgramCacheKey = () => 'traffic-car';
-  return material;
-}
 
 /** Light of the headlamps on the road. Real lights for dozens of cars would cost far too much. */
 function createBeams(capacity: number): InstancedMesh<PlaneGeometry, ShaderMaterial> {

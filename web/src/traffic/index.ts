@@ -54,7 +54,7 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
   const walkers = new WalkerSim(random, pavements, emit);
   const bodies = new CarBodies(ctx.rapier, ctx.physics, cars, emit);
   const population = new Population(graph, cars, walkers, pavements, limits, random);
-  const carView = new CarView(ctx.scene, most.cars);
+  const carView = new CarView(ctx.scene, most.cars, world.reflections);
   const walkerView = new WalkerView(ctx.scene, most.walkers);
   const signalView = new SignalView(ctx.scene, ctx.rapier, ctx.physics, world);
 
@@ -70,6 +70,7 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
   const frustum = new Frustum();
   const view = new Matrix4();
   const corner = new Vector3();
+  const eye = new Vector3();
   const ray = new ctx.rapier.Ray({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 });
   const walls = collisionGroups(CollisionGroup.Pedestrian, CollisionGroup.Building);
 
@@ -152,7 +153,10 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
     update(_frameDt, alpha) {
       ctx.camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(view.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse));
-      carView.update(cars.cars, alpha, time, world.darkness > LIGHTS_DARKNESS || ctx.weather.visibility < LIGHTS_VISIBILITY);
+      carView.update(cars.cars, {
+        alpha, time, frustum, eye: ctx.camera.getWorldPosition(eye), detail: ctx.quality.propDistance,
+        lit: world.darkness > LIGHTS_DARKNESS || ctx.weather.visibility < LIGHTS_VISIBILITY,
+      });
       walkerView.update(walkers.walkers, alpha);
       signalView.update(graph, crosswalk, target.position.x, target.position.z, time);
       if (ctx.debug.enabled) ctx.debug.set('Traffic', `${cars.cars.length} cars, ${walkers.walkers.length} people`);
