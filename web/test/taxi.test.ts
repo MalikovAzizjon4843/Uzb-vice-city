@@ -65,7 +65,8 @@ describe('server rules', () => {
     }
   });
 
-  // The limits of server/src/main/java/game/server/taxi/Plausibility.java. When a new city fails here, widen both.
+  // The limits of server/src/main/java/game/server/taxi/Plausibility.java. `planOrder` keeps to the one for detours in
+  // any city. When a new city fails another one, widen it in both places.
   it.each(cityIds)('never plans a ride in %s that the server would refuse', (id) => {
     const map = new RoadMap();
     map.add(generated(id));

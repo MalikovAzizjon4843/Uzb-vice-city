@@ -24,6 +24,11 @@ const TIME_EXTRA = 20;
 const TRIES = 60;
 /** Metres by road to a passenger that are always fine. One-way streets can make a short distance long. */
 const GOOD_PICKUP_WAY = 800;
+/**
+ * Metres by road beyond the straight line that a ride may have. In some cities a river or one-way streets make a
+ * short trip absurdly long. The server refuses 3000 (Plausibility.java), so a new city must not get that far.
+ */
+const MAX_DETOUR = 2900;
 /** Passengers and destinations to try for one order. Each needs a search of the whole map. */
 const MAX_SEARCHES = 4;
 
@@ -70,6 +75,7 @@ export function planOrder({ map, cityId, link, x, z, heading, rate, random }: Or
     const trip = toDropoff.routeFrom(from.target.link, from.stop.x, from.stop.z);
     if (!trip) continue;
     const distance = Math.round(trip.distance);
+    if (distance > Math.hypot(to.stop.x - from.stop.x, to.stop.z - from.stop.z) + MAX_DETOUR) continue;
     const expectedSeconds = Math.round(trip.seconds * TIME_FACTOR + TIME_EXTRA);
     const order: RideOrder = {
       id: rideId(random),

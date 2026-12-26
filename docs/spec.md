@@ -242,7 +242,7 @@ rules and draws nothing.
 - The rating is the average of the last 50 rides.
 - The server (`game.server.taxi`) takes its own time from `begin` to `finish`, computes fare, stars and tip itself and
   pays once per ride id. `api/taxi-fares.json` has examples that tests of both sides check, so change both formulas
-  together. `Plausibility.java` refuses impossible orders and rides faster than any car; `web/test/taxi.test.ts` checks
+  together. `Plausibility.java` refuses impossible orders and rides faster than any car; the game offers no ride with a detour above 2900 m; `web/test/taxi.test.ts` checks
   that no city's orders come near those limits.
 - What the server still has to believe: seconds driven, hits, rough and speeding seconds, that the order was really
   offered, and the night and weather rate. A cheater can therefore earn several times more than an honest driver.
