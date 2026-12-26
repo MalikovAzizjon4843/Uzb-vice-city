@@ -245,3 +245,25 @@ Tall glass buildings no longer turn into blue and white stripes at a distance: w
 glass, three rhythms, a lobby floor and a crown on all sides.
 
 Known gap: a block does not know the streets of the next one, so near a block border a line can run into a junction.
+
+## Stage 7C: street and ground
+
+Done: small textures for asphalt, slabs, concrete, soil and grass, painted by code, without visible repetition. Kerbs, soft
+edges of grass, patches, cracks, manholes and tyre tracks. Ditches, medians with grass, trees and fences, street lamps,
+benches, fences and bus stops. Four kinds of trees. Lamps and shop windows light the ground at night without light objects.
+Levels of graphics in the menu: low, medium, high, auto.
+
+Cost in 14 shots of both cities on the high level: at most +20 draw calls and +37 000 triangles, and up to 194 000 triangles
+fewer where many trees are in view, because trees now have three levels of detail. Most seen: 168 draw calls and 446 000
+triangles. A block takes about a third longer to build, in the worker. No outside asset.
+
+Known gaps:
+
+- Ditches are only painted, and kerbs have no colliders: a car rolls over both.
+- Lamps and shop windows light the ground only, not cars, people or walls.
+- No lamp, tree, bench or fence is placed within 5 m of a block border.
+
+Not checked yet:
+
+- FPS on the owner's computer, on any level, and how "auto" chooses there.
+- A real phone, Safari and Firefox.
