@@ -6,6 +6,7 @@ import { createServer } from '../account/server';
 import { createTaxiLedger } from '../account/taxiLedger';
 import { brand } from '../config/brand';
 import { selectCity } from '../config/cities';
+import type { QualityChoice, QualityName } from '../contracts/quality';
 import { isWeatherKind } from '../contracts/weather';
 import type { FrameProbe, Game } from '../core/createGame';
 import type { RaceSession } from '../race/session';
@@ -25,6 +26,8 @@ const ledger = createTaxiLedger(server, account, createLocalLedger());
 const drivenCar = (): string => account.profile.value?.currentCar ?? CARS[0].id;
 
 const race = shallowRef<RaceSession | null>(null);
+const quality = ref<QualityChoice>('auto');
+const level = ref<QualityName>('medium');
 
 let game: Game | null = null;
 let stopReport: (() => void) | null = null;
@@ -42,9 +45,11 @@ onMounted(async () => {
     }
     const { createGame } = await import('../core/createGame');
     const weather = query.get('weather');
-    const created = await createGame(stage.value, city, { probe, weather: isWeatherKind(weather) ? weather : null, ledger });
+    const created = await createGame(stage.value, city, { probe, weather: isWeatherKind(weather) ? weather : null, ledger, qualityChanged: (name) => (level.value = name) });
     if (gone) return created.dispose();
     game = created;
+    quality.value = game.quality.choice;
+    level.value = game.quality.settings.name;
     game.setCar(drivenCar());
     stopReport = startPlayReport(server, account, city.id, () => created.metresDriven());
     race.value = createRaceSession({ cityId: city.id, game: created.race });
@@ -59,6 +64,10 @@ watch(drivenCar, (carId) => {
   game?.setCar(carId);
   race.value?.carChanged();
 });
+function chooseQuality(choice: QualityChoice): void {
+  quality.value = choice;
+  if (game) game.quality.choice = choice;
+}
 watch(
   () => account.profile.value?.nickname,
   () => race.value?.reopen(),
@@ -84,7 +93,7 @@ onBeforeUnmount(() => {
     <p v-else>O'yin ochilmadi. Sahifani yangilab ko'ring.</p>
   </div>
 
-  <GameMenu v-if="city && race && status === 'ready'" :city="city" :race="race" :invitation="query.get('room')" :account="account" :server="server" />
+  <GameMenu v-if="city && race && status === 'ready'" :city="city" :race="race" :invitation="query.get('room')" :account="account" :server="server" :quality="quality" :level="level" @quality="chooseQuality" />
 
   <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
     © OpenStreetMap contributors
