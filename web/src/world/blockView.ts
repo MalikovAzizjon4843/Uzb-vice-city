@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry as Geometry, Group, InstancedMesh, Matr
 import { blockOrigin } from '../contracts/geo';
 import { BLOCK_SIZE } from '../contracts/units';
 import type { BlockPayload, MeshData, PropBatch } from './build/payload';
-import { CELLS, PropKind } from './build/payload';
+import { CELLS, PropKind, TRIM_CELLS } from './build/payload';
 import type { WorldMaterials } from './materials';
 import { RenderOrder, UP } from './materials';
 import type { PropGeometries } from './propGeometry';
@@ -12,6 +12,10 @@ import type { PropGeometries } from './propGeometry';
 export const DETAIL_DISTANCE = 260;
 /** ...and stays detailed up to this, so that it does not flip on the border. */
 export const DETAIL_KEEP_DISTANCE = 300;
+
+/** The same for what stands out of the walls. */
+export const TRIM_DISTANCE = 90;
+export const TRIM_KEEP_DISTANCE = 110;
 
 export interface ViewResources {
   readonly scene: Scene;
@@ -28,11 +32,18 @@ interface Cell {
   detailed: boolean;
 }
 
+interface TrimCell {
+  readonly minX: number;
+  readonly minZ: number;
+  readonly mesh: Mesh;
+}
+
 /** What one block has in the scene. */
 export class BlockView {
   readonly #group = new Group();
   readonly #resources: ViewResources;
   readonly #cells: Cell[] = [];
+  readonly #trims: TrimCell[] = [];
   readonly #props: InstancedMesh[] = [];
   readonly #origin: { readonly x: number; readonly z: number };
 
@@ -59,6 +70,18 @@ export class BlockView {
         near, far, trees, detailed: false,
       });
     });
+    const trimSide = BLOCK_SIZE / TRIM_CELLS;
+    payload.trims.forEach((data, i) => {
+      const mesh = this.#add(data, materials.building);
+      if (!mesh) return;
+      mesh.castShadow = true;
+      mesh.visible = false;
+      this.#trims.push({
+        minX: this.#origin.x + (i % TRIM_CELLS) * trimSide,
+        minZ: this.#origin.z + Math.floor(i / TRIM_CELLS) * trimSide,
+        mesh,
+      });
+    });
     for (const batch of payload.props) {
       const mesh = this.#instances(batch);
       mesh.castShadow = true;
@@ -81,15 +104,16 @@ export class BlockView {
     const side = BLOCK_SIZE / CELLS;
     let blockIsNear = false;
     for (const c of this.#cells) {
-      const dx = Math.max(c.minX - x, 0, x - c.minX - side);
-      const dz = Math.max(c.minZ - z, 0, z - c.minZ - side);
-      const detailed = Math.hypot(dx, dz) < (c.detailed ? DETAIL_KEEP_DISTANCE : DETAIL_DISTANCE);
+      const detailed = distanceToSquare(c, side, x, z) < (c.detailed ? DETAIL_KEEP_DISTANCE : DETAIL_DISTANCE);
       blockIsNear ||= detailed;
       if (detailed === c.detailed) continue;
       c.detailed = detailed;
       if (c.near) c.near.visible = detailed;
       if (c.far) c.far.visible = !detailed;
       if (c.trees) c.trees.geometry = detailed ? this.#resources.props.near[PropKind.Tree] : this.#resources.props.farTree;
+    }
+    for (const t of this.#trims) {
+      t.mesh.visible = distanceToSquare(t, BLOCK_SIZE / TRIM_CELLS, x, z) < (t.mesh.visible ? TRIM_KEEP_DISTANCE : TRIM_DISTANCE);
     }
     for (const p of this.#props) p.visible = blockIsNear;
   }
@@ -138,4 +162,8 @@ export class BlockView {
     this.#group.add(mesh);
     return mesh;
   }
+}
+
+function distanceToSquare(at: { readonly minX: number; readonly minZ: number }, side: number, x: number, z: number): number {
+  return Math.hypot(Math.max(at.minX - x, 0, x - at.minX - side), Math.max(at.minZ - z, 0, z - at.minZ - side));
 }

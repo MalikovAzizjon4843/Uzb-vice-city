@@ -164,6 +164,14 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 - World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`. There are two maps of 2048
   texels: a sharp one (3 cm) for about the first 27 m in front of the camera and a wide one (18 cm) up to about 150 m
   (`world/sunShadow.ts`). Whatever casts a shadow near the car is therefore drawn up to three times per frame.
+- Facades are painted, not built. A wall is a grid of bays and floors; `world/build/facades.ts` picks a design from the
+  kind, floors and area of the building and says which tile stands in each bay, and the shader (`world/materials.ts`) reads
+  that from a small table. The tiles are one texture array painted by code (`world/facadeAtlas.ts`). Its channels are shares
+  of wall, glass, frame and accent, so every building brings its own colours. Neighbours within 70 m never share both design
+  and wall colour unless eight tries fail.
+- Entrances and shops are on walls that look at a street of the same block within 45 m, else on the longest wall.
+- Cornices, balconies, canopies, awnings and porticos are real geometry (`world/build/buildingTrim.ts`) in cells of 128 m
+  within 90 m of the focus. Only the columns of porticos have colliders; they never stand on a carriageway.
 - World sets tone mapping (ACES) for everything lit. Sky, fog and other shaders of our own are painted in their final
   colours. A bright glow turns pale under it, so lamps use pure colours and little intensity.
 - Signals and trees mapped on a carriageway are moved to its edge. Parks and forests also get trees that are

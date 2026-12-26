@@ -10,6 +10,8 @@ export interface BlockPayload extends BlockIndex {
   readonly asphalt: MeshData | null;
   /** CELLS x CELLS, row by row from the north-west. */
   readonly cells: readonly CellPayload[];
+  /** TRIM_CELLS x TRIM_CELLS in the same order: what stands out of the walls. */
+  readonly trims: readonly (MeshData | null)[];
   /** Everything except trees and traffic lights, which the traffic module draws. */
   readonly props: readonly PropBatch[];
   readonly colliders: readonly TrimeshData[];
@@ -19,6 +21,8 @@ export interface BlockPayload extends BlockIndex {
 
 /** Cells per side of a block. A cell is the unit of level of detail. */
 export const CELLS = 2;
+/** Balconies and cornices are shown only very close, so their cells are smaller. */
+export const TRIM_CELLS = 4;
 /** Collision meshes are cut finer than cells, so that adding one never takes a whole frame. */
 export const COLLIDER_CELLS = 4;
 /** One surface sample per metre. */
@@ -72,6 +76,7 @@ export function transferables(p: BlockPayload): ArrayBuffer[] {
     mesh(c.far);
     if (c.trees) out.push(c.trees.items.buffer);
   }
+  for (const t of p.trims) mesh(t);
   for (const b of p.props) out.push(b.items.buffer);
   for (const c of p.colliders) out.push(c.vertices.buffer, c.indices.buffer);
   return out;

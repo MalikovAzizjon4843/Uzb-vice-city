@@ -15,6 +15,8 @@ under the ODbL themselves.
 Microsoft's index has 125 tiles for Uzbekistan. None of the outlines in the tile used here has a height, so
 those buildings always get an estimate.
 
+All facades, ornaments and shop signs are painted by `web/src/world/facadeAtlas.ts`. The signs only say what a shop sells.
+
 All sounds are computed by `web/src/audio/samples.ts`. No recordings are used.
 
 ## Libraries that only the tools use

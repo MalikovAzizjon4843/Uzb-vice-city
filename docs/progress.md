@@ -213,3 +213,24 @@ Not checked yet:
 - FPS on the owner's computer. Shadows cost more than before: two maps instead of one, nine texture reads instead of five.
 - A real phone, Safari and Firefox.
 - A race with ten cars and the taxi's stop ring under the new light. Before this a race took at most 191 draw calls.
+
+## Stage 7B: facades
+
+Done: a brighter night, so that the car and the road edges can be seen at 22:00. 18 designs of walls in one texture painted
+by code: panel houses with ornaments, brick, glass, columned civic buildings, rows of shops, yard houses, sun screens, sheds
+and monuments. Entrances, balconies, air conditioners, lit windows and shop fronts, dirt by age. Real cornices, balconies,
+canopies, awnings and porticos within 90 m. No outside asset.
+
+Cost: the added geometry is at most 11 700 triangles around any road node of both cities, 35 100 if both shadow maps
+drew all of it. Painting the texture takes about 0.3 s once at the start in the cloud, and it needs about 16 MB of video memory.
+
+Known gaps:
+
+- Famous buildings are still ordinary ones (part E). Monuments have brick, niches and a frieze, not their real shape.
+- Lit shops do not throw light on the pavement.
+- A street behind a block border is not seen, so such a building may have its entrance on another side.
+
+Not checked yet:
+
+- FPS on the owner's computer. The wall shader does more than before.
+- A real phone, Safari and Firefox.

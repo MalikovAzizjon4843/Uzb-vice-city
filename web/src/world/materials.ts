@@ -1,5 +1,10 @@
 import type { IUniform, Material } from 'three';
-import { Color, MeshLambertMaterial, Vector3 } from 'three';
+import {
+  Color, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, RGBAIntegerFormat, RepeatWrapping,
+  UnsignedByteType, Vector3,
+} from 'three';
+import { ACCENTS, FRAMES, LAYOUT_COUNT, PERIOD, Tile, layoutTable } from './build/facades';
+import { LAYERS, SIGN_COUNT, TILE_SIZE, WALL_GAIN, paintAtlas } from './facadeAtlas';
 
 /** Values shared by all world shaders, changed in place by the sky. */
 export interface WorldUniforms {
@@ -48,22 +53,60 @@ float line(float d, float halfWidth, float w) {
 }
 `;
 
-/** Windows. vDetail: column, floor, facade style, seed. */
+/**
+ * Walls. vDetail: bays, floors. vWall: code of the wall and of the look (build/facades.ts), 0 for all that is not a wall.
+ * Which tile stands in a bay comes from uLayout, how it is painted from uAtlas (facadeAtlas.ts).
+ */
 const FACADE = /* glsl */ `
-vec2 size = fwidth(vDetail.xy);
-float style = floor(vDetail.z + 0.5);
-// Interpolation leaves tiny errors that the hash would blow up into noise.
-float seed = floor(vDetail.w + 0.5);
-if (style > 0.5) {
-  vec4 r = style < 1.5 ? vec4(0.24, 0.30, 0.76, 0.80) : style < 2.5 ? vec4(0.05, 0.18, 0.95, 0.93) : vec4(0.08, 0.62, 0.92, 0.84);
-  vec2 f = fract(vDetail.xy);
-  float glass = band(f.x, r.x, r.z, size.x) * band(f.y, r.y, r.w, size.y);
-  float pick = hash(floor(vDetail.xy) + seed * 7.0);
-  vec3 pane = mix(vec3(0.035, 0.05, 0.065), uSky, 0.18 + 0.12 * pick);
-  diffuseColor.rgb = mix(diffuseColor.rgb, pane, glass);
-  float lit = mix(step(0.66, pick), 0.34, smoothstep(0.5, 1.2, max(size.x, size.y)));
-  vec3 warm = mix(vec3(1.0, 0.62, 0.28), vec3(0.95, 0.85, 0.68), hash(floor(vDetail.yx) + seed));
-  totalEmissiveRadiance += warm * (lit * glass * uNight * 0.85);
+float code = floor(vWall.x + 0.5) - 1.0;
+float look = floor(vWall.y + 0.5);
+float seed = mod(look, 256.0);
+vec2 cell = max(floor(vDetail - 1e-4), 0.0);
+float levels = floor(code / 1024.0);
+int row = cell.y < 0.5 ? 0 : cell.y > levels - 1.5 ? 2 : 1;
+int column = (int(cell.x) + int(mod(floor(max(code, 0.0) / 128.0), 8.0))) & ${PERIOD - 1};
+uvec4 bay = texelFetch(uLayout, ivec2(column, int(mod(max(code, 0.0), 128.0)) * 3 + row), 0);
+float pick = hash(cell + seed * 7.0);
+uint tile = hash(cell.yx + seed * 3.0) < 0.27 ? bay.g : bay.r;
+vec2 dx = dFdx(vDetail), dy = dFdy(vDetail);
+// Shares of wall, glass, frame and accent.
+vec4 part = textureGrad(uAtlas, vec3(vDetail, float(tile)), dx, dy);
+if (code > -0.5) {
+  vec2 f = fract(vDetail);
+  bool isShop = tile >= ${Tile.ShopWide}u && tile <= ${Tile.ShopDoor}u;
+  bool isSign = isShop && f.y > 0.79 && f.y < 0.95;
+  if (isSign) {
+    float word = floor(hash(cell + seed * 5.0) * ${SIGN_COUNT}.0);
+    vec2 scale = vec2(1.0, ${(1 / SIGN_COUNT).toFixed(4)} / 0.16);
+    vec2 at = vec2(f.x, (word + (f.y - 0.79) / 0.16) * ${(1 / SIGN_COUNT).toFixed(4)});
+    part = textureGrad(uAtlas, vec3(at, ${Tile.Signs}.0), dx * scale, dy * scale);
+  }
+  float age = floor(look / 16384.0);
+  // Rain leaves streaks under everything that sticks out, and dust gathers in patches.
+  float streaks = noise(vec2(vDetail.x * 9.0 + seed, vWorld.y * 0.35)) * 0.6 + noise(vec2(vDetail.x * 1.3 + seed, vWorld.y * 0.5)) * 0.6;
+  vec3 dirt = mix(vec3(1.0), vec3(0.70, 0.66, 0.60), smoothstep(0.5, 1.0, streaks) * (0.12 + 0.26 * age));
+
+  vec3 accent = uAccents[int(mod(floor(look / 256.0), 16.0))];
+  vec3 frame = uFrames[int(mod(floor(look / 4096.0), 4.0))];
+  float gloss = float(bay.a) / 255.0;
+  vec3 eye = normalize(cameraPosition - vWorld);
+  float grazing = pow(1.0 - clamp(abs(dot(eye, normalize(cross(dFdx(vWorld), dFdy(vWorld))))), 0.0, 1.0), 3.0);
+  vec3 pane = mix(vec3(0.03, 0.045, 0.06), uSky, 0.16 + 0.12 * pick + 0.22 * gloss + (0.2 + 0.4 * gloss) * grazing);
+  // Some have their curtains drawn.
+  float curtain = step(0.72, fract(pick * 7.3)) * (1.0 - gloss) * (isShop || tile == ${Tile.LatticeStar}u || tile == ${Tile.LatticeRings}u ? 0.0 : 1.0);
+  pane = mix(pane, vec3(0.42, 0.38, 0.32), curtain * 0.55);
+  diffuseColor.rgb = (diffuseColor.rgb * (part.r * ${WALL_GAIN.toFixed(1)}) + accent * part.a) * dirt + frame * part.b + pane * part.g;
+  // Next to lit windows the walls look darker.
+  diffuseColor.rgb *= 1.0 - 0.35 * uNight;
+
+  float lit = isSign ? 1.0 : step(1.0 - float(bay.b) / 255.0, pick);
+  vec3 warm = mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.66, 0.30), fract(pick * 13.7));
+  if (isShop) warm = vec3(1.0, 0.70, 0.36);
+  // Lamps hang from the ceiling, so the lower part of a window is darker.
+  float glow = (isShop ? 1.0 : 0.6 + 0.4 * fract(pick * 5.1)) * mix(0.6, 1.1, f.y);
+  totalEmissiveRadiance += warm * (part.g * lit * glow * uNight);
+  // Goods and frames in a lit shop window, and signs.
+  if (isShop) totalEmissiveRadiance += (accent * part.a * 0.35 + frame * part.b * (isSign ? 0.8 : 0.3)) * uNight;
 }
 // Less of the sky reaches the foot of a wall.
 diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(-0.4, 2.4, vWorld.y));
@@ -131,40 +174,79 @@ const PROP = /* glsl */ `
 totalEmissiveRadiance += diffuseColor.rgb * ((1.0 - vColor.a) * uNight * 1.6);
 `;
 
-function lambert(uniforms: WorldUniforms, key: string, fragment: string, detail: boolean): MeshLambertMaterial {
+/** What a vertex carries to the fragment shader: names of varyings, filled from `detail`. */
+const INPUTS = {
+  none: { declare: '', attribute: '', fill: '' },
+  detail: { declare: 'varying vec4 vDetail;', attribute: 'attribute vec4 detail;', fill: 'vDetail = detail;' },
+  // Codes are the same on a whole wall. Interpolation would only add errors.
+  wall: {
+    declare: 'varying vec2 vDetail;\nflat varying vec2 vWall;', attribute: 'attribute vec4 detail;',
+    fill: 'vDetail = detail.xy;\nvWall = detail.zw;',
+  },
+} as const;
+
+const WALL_UNIFORMS = /* glsl */ `
+uniform highp sampler2DArray uAtlas;
+uniform highp usampler2D uLayout;
+uniform vec3 uAccents[${ACCENTS.length}];
+uniform vec3 uFrames[${FRAMES.length}];
+`;
+
+function lambert(uniforms: Record<string, IUniform>, key: string, fragment: string, input: keyof typeof INPUTS): MeshLambertMaterial {
+  const { declare, attribute, fill } = INPUTS[input];
   const material = new MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    const varyings = `varying vec3 vWorld;\n${detail ? 'varying vec4 vDetail;\n' : ''}`;
+    const varyings = `varying vec3 vWorld;\n${declare}\n`;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${varyings}${detail ? 'attribute vec4 detail;' : ''}`)
+      .replace('#include <common>', `#include <common>\n${varyings}${attribute}`)
       // Colours are stored as sRGB, where eight bits are enough for dark ones too.
       .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = pow(vColor.rgb, vec3(2.2));')
       .replace(
         '#include <fog_vertex>',
-        `#include <fog_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\n${detail ? 'vDetail = detail;' : ''}`,
+        `#include <fog_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\n${fill}`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${varyings}${COMMON}`)
+      .replace('#include <common>', `#include <common>\n${varyings}${COMMON}${input === 'wall' ? WALL_UNIFORMS : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${fragment}`);
   };
   material.customProgramCacheKey = () => `world-${key}`;
   return material;
 }
 
+function createFacadeTextures(): { atlas: DataArrayTexture; layout: DataTexture } {
+  const atlas = new DataArrayTexture(paintAtlas(), TILE_SIZE, TILE_SIZE, LAYERS);
+  atlas.wrapS = atlas.wrapT = RepeatWrapping;
+  atlas.magFilter = LinearFilter;
+  atlas.minFilter = LinearMipmapLinearFilter;
+  atlas.generateMipmaps = true;
+  // Walls are mostly seen at a flat angle from the street.
+  atlas.anisotropy = 8;
+  atlas.needsUpdate = true;
+  const layout = new DataTexture(layoutTable(), PERIOD, LAYOUT_COUNT * 3, RGBAIntegerFormat, UnsignedByteType);
+  layout.internalFormat = 'RGBA8UI';
+  layout.needsUpdate = true;
+  return { atlas, layout };
+}
+
 export function createMaterials(): WorldMaterials {
   const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 } };
-  const building = lambert(uniforms, 'building', FACADE, true);
-  const ground = lambert(uniforms, 'ground', GROUND, false);
-  const asphalt = lambert(uniforms, 'asphalt', ASPHALT, true);
-  const prop = lambert(uniforms, 'prop', PROP, false);
+  const facades = createFacadeTextures();
+  const linear = (colors: readonly number[]): IUniform<Color[]> => ({ value: colors.map((c) => new Color(c)) });
+  const walls = {
+    uAtlas: { value: facades.atlas }, uLayout: { value: facades.layout }, uAccents: linear(ACCENTS), uFrames: linear(FRAMES),
+  };
+  const building = lambert({ ...uniforms, ...walls }, 'building', FACADE, 'wall');
+  const ground = lambert({ ...uniforms }, 'ground', GROUND, 'none');
+  const asphalt = lambert({ ...uniforms }, 'asphalt', ASPHALT, 'detail');
+  const prop = lambert({ ...uniforms }, 'prop', PROP, 'none');
   // The flat layers share one plane. They are painted one over another before anything that stands on
   // them, which needs no depth and cannot flicker at a distance.
   for (const m of [ground, asphalt]) {
     m.depthTest = false;
     m.depthWrite = false;
   }
-  const all = [building, ground, asphalt, prop];
+  const all = [building, ground, asphalt, prop, facades.atlas, facades.layout];
   return { building, ground, asphalt, prop, uniforms, dispose: () => all.forEach((m) => m.dispose()) };
 }
 

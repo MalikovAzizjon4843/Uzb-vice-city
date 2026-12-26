@@ -11,6 +11,9 @@ import { createPhysicsWorld, loadRapier } from '../src/core/physics';
 import { addColliders } from '../src/world/blockColliders';
 import { BlockStreamer, LOAD_DISTANCE, UNLOAD_DISTANCE } from '../src/world/blockStreamer';
 import { buildBlock } from '../src/world/build/buildBlock';
+import type { Look } from '../src/world/build/facades';
+import { ACCENTS, DESIGNS, FRAMES, LAYOUT_COUNT, PERIOD, Tile, designsFor, layoutTable, lookCode, planLooks, planWall, tileAt, wallCode } from '../src/world/build/facades';
+import { LAYERS, TILE_SIZE, paintAtlas } from '../src/world/facadeAtlas';
 import { Marking } from '../src/world/build/ground';
 import type { MeshData } from '../src/world/build/payload';
 import { PropKind, SURFACE_SIZE, transferables } from '../src/world/build/payload';
@@ -247,6 +250,114 @@ describe('block building', () => {
       expect(new Set(buffers).size).toBe(buffers.length);
     }
   }, 60_000);
+});
+
+describe('facades', () => {
+  const street = road([0, 140, 512, 140]);
+  const flats = (x: number, over: Partial<Building> = {}): Building =>
+    building({ seed: 7, kind: BuildingKind.Apartments, height: 16, rings: [rect(x, 100, x + 45, 115)], ...over });
+  const heights = (mesh: MeshData): number[] => [...mesh.position.filter((_, i) => i % 3 === 1)];
+
+  it('chooses by kind, floors and area', () => {
+    const big = [rect(100, 100, 160, 130)], small = [rect(100, 100, 110, 110)];
+    expect(designsFor(building({ kind: BuildingKind.Apartments, height: 29, rings: big }))).toContain('panelPlain');
+    expect(designsFor(building({ kind: BuildingKind.Office, height: 45, rings: big }))).toEqual(['glassCurtain', 'glassBands']);
+    expect(designsFor(building({ kind: BuildingKind.Civic, height: 13, rings: big }))).toContain('civicColumns');
+    expect(designsFor(building({ kind: BuildingKind.Retail, height: 4, rings: big }))).toContain('shopsPlain');
+    expect(designsFor(building({ kind: BuildingKind.House, height: 3.2, rings: small }))).toContain('yardGate');
+    expect(designsFor(building({ kind: BuildingKind.Mosque, height: 9, rings: big }))).toEqual(['monument']);
+  });
+
+  it('gives neighbours with the same seed different looks, always the same ones', () => {
+    const data = block({ roads: [street], buildings: [flats(100), flats(150), flats(200), flats(250)] });
+    const looks = planLooks(data);
+    for (let i = 1; i < looks.length; i++) {
+      expect([looks[i]!.design, looks[i]!.wall]).not.toEqual([looks[i - 1]!.design, looks[i - 1]!.wall]);
+    }
+    expect(planLooks(data)).toEqual(looks);
+  });
+
+  it('has the entrance on the side of the street', () => {
+    const b = flats(100), [look] = planLooks(block({ roads: [street], buildings: [b] }));
+    const ring = b.rings[0]!;
+    look!.fronts.forEach((front, i) => {
+      const z = [ring[i * 2 + 1]!, ring[((i + 1) % 4) * 2 + 1]!];
+      expect(front).toBe(z[0] === 115 && z[1] === 115);
+    });
+    const wall = planWall(look!, 45, 5, true, true);
+    const ground = Array.from({ length: wall.columns }, (_, c) => tileAt(wall, c, 0));
+    expect(ground.some((t) => t === Tile.PanelDoor || t === Tile.BrickDoor)).toBe(true);
+    // A part that hangs in the air has none.
+    const hanging = planWall(look!, 45, 5, true, false);
+    expect(ground.some((_, c) => tileAt(hanging, c, 1) === Tile.PanelDoor)).toBe(false);
+  });
+
+  it('tells the shader the same tiles as the geometry', () => {
+    const table = layoutTable();
+    expect(table).toHaveLength(LAYOUT_COUNT * 3 * PERIOD * 4);
+    expect(LAYOUT_COUNT).toBeLessThanOrEqual(127);
+    const base: Omit<Look, 'design'> = { wall: 0, accent: ACCENTS.length - 1, frame: FRAMES.length - 1, age: 3, shops: false, bay: 3, seed: 65535, fronts: [] };
+    for (const design of Object.keys(DESIGNS) as Look['design'][]) {
+      for (const [length, front, levels] of [[40, true, 6], [70, false, 63], [9, false, 1], [1, true, 2]] as const) {
+        const wall = planWall({ ...base, design }, length, levels, front, true);
+        // Decoded in the way of materials.ts, after a trip through a 32-bit float.
+        const code = Math.fround(wallCode(wall)) - 1;
+        for (let floor = 0; floor < levels; floor++) {
+          const row = floor === 0 ? 0 : floor > Math.floor(code / 1024) - 1.5 ? 2 : 1;
+          const column = (5 + (Math.floor(code / 128) % 8)) & (PERIOD - 1);
+          expect(table[(((code % 128) * 3 + row) * PERIOD + column) * 4]).toBe(tileAt(wall, 5, floor));
+        }
+      }
+    }
+    const look = Math.fround(lookCode({ ...base, design: 'shed' }));
+    expect([Math.floor(look / 16384), Math.floor(look / 4096) % 4, Math.floor(look / 256) % 16]).toEqual([3, FRAMES.length - 1, ACCENTS.length - 1]);
+  });
+
+  it('paints every layer, and never more than a whole texel', () => {
+    const atlas = paintAtlas();
+    expect(atlas).toHaveLength(LAYERS * TILE_SIZE ** 2 * 4);
+    expect(new Set(Object.values(Tile)).size).toBe(LAYERS);
+    let over = 0;
+    const seen = new Set<number>();
+    for (let i = 0; i < atlas.length; i += 4) {
+      const sum = atlas[i]! + atlas[i + 1]! + atlas[i + 2]! + atlas[i + 3]!;
+      if (sum > 255) over++;
+      if (sum > 0) seen.add(Math.floor(i / (TILE_SIZE ** 2 * 4)));
+    }
+    expect(over).toBe(0);
+    expect(seen.size).toBe(LAYERS);
+  });
+
+  it('puts balconies outside of the walls, but not into a neighbour or above the roof', () => {
+    const variants = Array.from({ length: 12 }, (_, seed) => flats(100, { seed }));
+    const trims = variants.map((b) => buildBlock(block({ roads: [street], buildings: [b] })).trims.filter((t) => t !== null));
+    const most = Math.max(...trims.flat().map((t) => t.index.length / 3));
+    expect(most).toBeGreaterThan(100);
+    expect(most).toBeLessThan(700);
+    for (const t of trims.flat()) {
+      expectConsistentWinding(t);
+      expect(Math.max(...heights(t))).toBeLessThanOrEqual(16.001);
+    }
+    const next = building({ height: 16, rings: [rect(100, 115.5, 145, 125)] });
+    for (const b of variants) {
+      const { trims: both } = buildBlock(block({ roads: [street], buildings: [b, next] }));
+      const inside = both.some((t) => t?.position.some((_, i) => i % 3 === 0 && t.position[i + 2]! > 116 && t.position[i + 2]! < 124));
+      expect(inside).toBe(false);
+    }
+  });
+
+  it('puts columns before a big civic building only where no road is', () => {
+    const palace = (seed: number): Building => building({ seed, kind: BuildingKind.Civic, height: 13, rings: [rect(100, 100, 160, 130)] });
+    const added = (z: number, seed: number): number => {
+      const count = (roads: Road[]): number =>
+        buildBlock(block({ roads, buildings: [palace(seed)] })).colliders.reduce((n, c) => n + c.vertices.length / 3, 0);
+      return count([road([0, z, 512, z])]) - 8;
+    };
+    const seeds = Array.from({ length: 10 }, (_, i) => i);
+    // Four posts of eight corners, at the main entrance only.
+    expect(new Set(seeds.map((s) => added(150, s)))).toEqual(new Set([0, 32]));
+    expect(seeds.every((s) => added(137, s) === 0)).toBe(true);
+  });
 });
 
 describe('RoadIndex', () => {
