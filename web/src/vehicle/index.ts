@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { headingOf } from '../contracts/geo';
 import type { CreateVehicle, DriveInput, DriveInputSource } from '../contracts/vehicle';
+import { FIXED_DT } from '../contracts/units';
 import type { Surface } from '../contracts/world';
 import type { CarModel } from './carModel';
 import { createCarModel } from './carModel';
@@ -8,7 +9,8 @@ import { CarPhysics } from './carPhysics';
 import type { Car } from './cars';
 import { findCar } from './cars';
 import { createPlayerInput } from './input/playerInput';
-import { clamp } from './math';
+import { BodyMotion, KerbSense, TurnSignal } from './motion';
+import { isPaintId, paintColor } from './paints';
 import type { Placement } from './roadReturn';
 import { findReturn } from './roadReturn';
 
@@ -19,17 +21,20 @@ const FLIPPED_LIMIT = 2.5;
 /** Headlights come on when it is darker than this, or when the air is thicker (metres of visibility). */
 const LIGHTS_DARKNESS = 0.35;
 const LIGHTS_VISIBILITY = 600;
-/** Body lean per m/s² of sideways acceleration, radians. */
-const LEAN = 0.006;
+/** How fast the measured acceleration follows the real one, 1/s. */
+const ACCELERATION_RATE = 14;
 /** What a held car gets instead of the player's input. */
 const STAND: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 
 export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId }) => {
-  const build = ({ spec }: Car): { car: CarPhysics; model: CarModel } => {
-    const model = createCarModel(spec);
+  const colorOf = (car: Car): number => (isPaintId(paint) ? paintColor(paint) : car.spec.body.paint);
+  const build = (next: Car): { car: CarPhysics; model: CarModel } => {
+    const { spec } = next;
+    const model = createCarModel(next, { paint: colorOf(next), reflections: world.reflections });
     ctx.scene.add(model.root);
     return { car: new CarPhysics(ctx.rapier, ctx.physics, spec, (x, z): Surface => world.surfaceAt(x, z)), model };
   };
+  let paint: string | undefined;
   let chosen = findCar(carId);
   let { car, model } = build(chosen);
 
@@ -46,14 +51,27 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
     resets: 0,
     bonnetView: bonnetView(chosen, new Vector3()),
     roofTop: roofTop(chosen, new Vector3()),
+    bumps: 0,
+    bumpStrength: 0,
   };
   const pose = {
     steerAngle: 0,
     wheels: car.wheels.map(({ x, y, z }) => ({ x, y, z, spin: 0 })),
     braking: false,
+    reversing: false,
     lights: false,
+    left: false,
+    right: false,
+    pitch: 0,
     roll: 0,
+    heave: 0,
   };
+  const motion = new BodyMotion();
+  const signal = new TurnSignal();
+  const kerbs = new KerbSense(world);
+  const wheelAt = new Vector3();
+  let lastSpeed = 0;
+  let acceleration = 0;
   let previous = snapshot();
   let current = snapshot();
   let start: Placement = spawn;
@@ -84,14 +102,24 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
 
     pose.steerAngle = state.steerAngle;
     pose.wheels.forEach((wheel, i) => {
-      wheel.y = mix(previous.wheelY[i]!, current.wheelY[i]!, alpha);
+      wheel.y = mix(previous.wheelY[i]!, current.wheelY[i]!, alpha) + motion.lift(i);
       wheel.spin = mix(previous.wheelSpin[i]!, current.wheelSpin[i]!, alpha);
     });
     pose.braking = car.braking;
+    pose.reversing = car.drivetrain.gear === -1 && !car.idle;
+    pose.left = signal.shines(-1);
+    pose.right = signal.shines(1);
+    pose.pitch = motion.pitch;
+    pose.roll = motion.roll;
+    pose.heave = motion.heave;
     pose.lights = world.darkness > LIGHTS_DARKNESS || ctx.weather.visibility < LIGHTS_VISIBILITY;
     model.root.position.copy(state.position);
     model.root.quaternion.copy(state.quaternion);
     model.apply(pose);
+    // The sign on the roof and the bonnet camera ride on the body.
+    model.body.updateMatrix();
+    roofTop(chosen, state.roofTop).applyMatrix4(model.body.matrix);
+    bonnetView(chosen, state.bonnetView).y += motion.heave;
   };
 
   const reset = (at: Placement): void => {
@@ -99,7 +127,10 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
     car.reset(at.x, at.z, at.heading);
     flippedFor = 0;
     state.resets++;
-    pose.roll = 0;
+    motion.reset();
+    signal.reset();
+    kerbs.reset();
+    lastSpeed = acceleration = 0;
     readCar(previous);
     readCar(current);
     show(0);
@@ -120,16 +151,15 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
   return {
     state,
     reset,
-    setCar(id) {
+    setCar(id, nextPaint) {
       const next = findCar(id);
-      if (next === chosen) return;
+      paint = nextPaint;
+      if (next === chosen) return model.setPaint(colorOf(next));
       const here = { x: current.position.x, z: current.position.z, heading: state.heading };
       model.dispose();
       car.dispose();
       chosen = next;
       ({ car, model } = build(next));
-      bonnetView(next, state.bonnetView);
-      roofTop(next, state.roofTop);
       pose.wheels = car.wheels.map(({ x, y, z }) => ({ x, y, z, spin: 0 }));
       // A longer car may not fit where the shorter one stood.
       if (isFree(here)) reset(here);
@@ -153,11 +183,22 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
       car.afterStep();
       [previous, current] = [current, previous];
       readCar(current);
+      acceleration += ((car.speed - lastSpeed) / FIXED_DT - acceleration) * (1 - Math.exp(-ACCELERATION_RATE * FIXED_DT));
+      lastSpeed = car.speed;
+      if (car.wheelsOnGround < 2) return;
+      car.wheels.forEach((w, i) => {
+        const { x, z } = wheelAt.set(w.x, 0, w.z).applyQuaternion(current.quaternion).add(current.position);
+        const strength = kerbs.step(i, x, z, car.speed, FIXED_DT);
+        if (strength === 0) return;
+        motion.bump(i, strength);
+        state.bumps++;
+        state.bumpStrength = strength;
+      });
     },
     update(frameDt, alpha) {
       const sideways = car.wheelsOnGround > 1 ? car.speed * -car.body.angvel().y : 0;
-      const lean = clamp(sideways, -12, 12) * LEAN;
-      pose.roll += (lean - pose.roll) * (1 - Math.exp(-7 * frameDt));
+      motion.update(frameDt, sideways, car.wheelsOnGround > 1 ? acceleration : 0);
+      signal.update(frameDt, car.steerAngle, car.speed);
       show(alpha);
       if (ctx.debug.enabled) {
         ctx.debug.set('Speed', `${(car.speed * 3.6).toFixed(0)} km/h, gear ${state.gear}, ${state.rpm.toFixed(0)} rpm`);

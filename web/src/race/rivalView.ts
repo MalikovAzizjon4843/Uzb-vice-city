@@ -1,4 +1,4 @@
-import type { Scene } from 'three';
+import type { Scene, Texture } from 'three';
 import { CanvasTexture, SRGBColorSpace, Sprite, SpriteMaterial } from 'three';
 import { headingToYaw } from '../contracts/geo';
 import type { CarModel } from '../vehicle/carModel';
@@ -6,7 +6,7 @@ import { createCarModel } from '../vehicle/carModel';
 import { findCar } from '../vehicle/cars';
 import type { Rival } from './rival';
 
-/** Farther cars are too small to see and cost seven draw calls each. */
+/** Farther cars are too small to see and cost four draw calls each. */
 const CAR_REACH = 450;
 const LABEL_REACH = 140;
 /** Height of a name per metre of distance, so it is equally big everywhere on the screen. */
@@ -24,13 +24,19 @@ export class RivalView {
     readonly wheels: { readonly x: number; readonly y: number; readonly z: number; spin: number }[];
     braking: boolean;
     lights: boolean;
+    readonly reversing: boolean;
+    readonly left: boolean;
+    readonly right: boolean;
+    readonly pitch: number;
     readonly roll: number;
+    readonly heave: number;
   };
   readonly #wheelRadius: number;
 
-  constructor(scene: Scene, carId: string, name: string, color: string) {
-    const { spec } = findCar(carId);
-    this.#model = createCarModel({ ...spec, body: { ...spec.body, paint: Number.parseInt(color.slice(1), 16) } }, { headlight: false });
+  constructor(scene: Scene, reflections: Texture, carId: string, name: string, color: string) {
+    const car = findCar(carId);
+    const { spec } = car;
+    this.#model = createCarModel(car, { paint: Number.parseInt(color.slice(1), 16), reflections, own: false });
     this.#wheelRadius = spec.wheelRadius;
     const { halfTrack: x, halfWheelbase: z, wheelRadius: y } = spec;
     this.#pose = {
@@ -38,7 +44,12 @@ export class RivalView {
       wheels: [[-x, -z], [x, -z], [-x, z], [x, z]].map(([wx, wz]) => ({ x: wx!, y, z: wz!, spin: 0 })),
       braking: false,
       lights: false,
+      reversing: false,
+      left: false,
+      right: false,
+      pitch: 0,
       roll: 0,
+      heave: 0,
     };
     const canvas = drawLabel(name, color);
     this.#texture = new CanvasTexture(canvas);

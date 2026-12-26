@@ -115,7 +115,7 @@ class Running {
       const rival = new Rival();
       rival.add({ ...at, id: racer.id, at: start.startsAt, speed: 0, steer: 0, passed: 0, finished: false });
       this.rivals.push(rival);
-      this.#entrants.set(racer.id, { name: racer.name, color, rival, view: new RivalView(ctx.scene, racer.carId, racer.name, color) });
+      this.#entrants.set(racer.id, { name: racer.name, color, rival, view: new RivalView(ctx.scene, deps.world.reflections, racer.carId, racer.name, color) });
     });
     this.#order = start.racers.map((r) => r.id);
     this.#showGates();
