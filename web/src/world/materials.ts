@@ -3,7 +3,7 @@ import {
   Color, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, RGBAIntegerFormat, RepeatWrapping,
   UnsignedByteType, Vector3,
 } from 'three';
-import { ACCENTS, FRAMES, LAYOUT_COUNT, PERIOD, Tile, layoutTable } from './build/facades';
+import { ACCENTS, FRAMES, LAYOUT_COUNT, PERIOD, TALL, Tile, layoutTable } from './build/facades';
 import { LAYERS, SIGN_COUNT, TILE_SIZE, WALL_GAIN, paintAtlas } from './facadeAtlas';
 
 /** Values shared by all world shaders, changed in place by the sky. */
@@ -63,7 +63,7 @@ float look = floor(vWall.y + 0.5);
 float seed = mod(look, 256.0);
 vec2 cell = max(floor(vDetail - 1e-4), 0.0);
 float levels = floor(code / 1024.0);
-int row = cell.y < 0.5 ? 0 : cell.y > levels - 1.5 ? 2 : 1;
+int row = cell.y < 0.5 ? 0 : cell.y > levels - (levels > ${TALL}.0 - 0.5 ? 2.5 : 1.5) ? 2 : 1;
 int column = (int(cell.x) + int(mod(floor(max(code, 0.0) / 128.0), 8.0))) & ${PERIOD - 1};
 uvec4 bay = texelFetch(uLayout, ivec2(column, int(mod(max(code, 0.0), 128.0)) * 3 + row), 0);
 float pick = hash(cell + seed * 7.0);
@@ -91,7 +91,7 @@ if (code > -0.5) {
   float gloss = float(bay.a) / 255.0;
   vec3 eye = normalize(cameraPosition - vWorld);
   float grazing = pow(1.0 - clamp(abs(dot(eye, normalize(cross(dFdx(vWorld), dFdy(vWorld))))), 0.0, 1.0), 3.0);
-  vec3 pane = mix(vec3(0.03, 0.045, 0.06), uSky, 0.16 + 0.12 * pick + 0.22 * gloss + (0.2 + 0.4 * gloss) * grazing);
+  vec3 pane = mix(vec3(0.03, 0.045, 0.06), uSky * mix(vec3(1.0), 0.45 + 1.3 * accent, 0.45 * gloss), 0.16 + (0.12 + 0.2 * gloss) * pick + 0.16 * gloss + (0.2 + 0.4 * gloss) * grazing);
   // Some have their curtains drawn.
   float curtain = step(0.72, fract(pick * 7.3)) * (1.0 - gloss) * (isShop || tile == ${Tile.LatticeStar}u || tile == ${Tile.LatticeRings}u ? 0.0 : 1.0);
   pane = mix(pane, vec3(0.42, 0.38, 0.32), curtain * 0.55);

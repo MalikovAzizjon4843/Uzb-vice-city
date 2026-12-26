@@ -12,7 +12,7 @@ import { addColliders } from '../src/world/blockColliders';
 import { BlockStreamer, LOAD_DISTANCE, UNLOAD_DISTANCE } from '../src/world/blockStreamer';
 import { buildBlock } from '../src/world/build/buildBlock';
 import type { Look } from '../src/world/build/facades';
-import { ACCENTS, DESIGNS, FRAMES, LAYOUT_COUNT, PERIOD, Tile, designsFor, layoutTable, lookCode, planLooks, planWall, tileAt, wallCode } from '../src/world/build/facades';
+import { ACCENTS, DESIGNS, FRAMES, LAYOUT_COUNT, PERIOD, TALL, Tile, designsFor, layoutTable, lookCode, planLooks, planWall, tileAt, wallCode } from '../src/world/build/facades';
 import { LAYERS, TILE_SIZE, paintAtlas } from '../src/world/facadeAtlas';
 import type { PaintedLine } from '../src/world/build/markings';
 import { DASH_PERIOD, Marking, planMarkings } from '../src/world/build/markings';
@@ -325,11 +325,22 @@ describe('facades', () => {
   it('chooses by kind, floors and area', () => {
     const big = [rect(100, 100, 160, 130)], small = [rect(100, 100, 110, 110)];
     expect(designsFor(building({ kind: BuildingKind.Apartments, height: 29, rings: big }))).toContain('panelPlain');
-    expect(designsFor(building({ kind: BuildingKind.Office, height: 45, rings: big }))).toEqual(['glassCurtain', 'glassBands']);
+    expect(designsFor(building({ kind: BuildingKind.Office, height: 45, rings: big }))).toEqual(['glassCurtain', 'glassBands', 'glassGrid']);
     expect(designsFor(building({ kind: BuildingKind.Civic, height: 13, rings: big }))).toContain('civicColumns');
     expect(designsFor(building({ kind: BuildingKind.Retail, height: 4, rings: big }))).toContain('shopsPlain');
     expect(designsFor(building({ kind: BuildingKind.House, height: 3.2, rings: small }))).toContain('yardGate');
     expect(designsFor(building({ kind: BuildingKind.Mosque, height: 9, rings: big }))).toEqual(['monument']);
+  });
+
+  it('sets the entrance floor and the crown of a glass tower apart, on every side', () => {
+    const [look] = planLooks(block({ buildings: [building({ kind: BuildingKind.Office, height: 64, rings: [rect(100, 100, 130, 130)] })] }));
+    for (const front of [true, false]) {
+      const wall = planWall(look!, 30, 20, front, true);
+      const tiles = Array.from({ length: 20 }, (_, floor) => tileAt(wall, 3, floor));
+      expect(tiles[0]).toBe(Tile.Lobby);
+      expect(tiles.slice(18)).toEqual([Tile.Crown, Tile.Crown]);
+      expect(tiles.slice(1, 18)).not.toContain(Tile.Crown);
+    }
   });
 
   it('gives neighbours with the same seed different looks, always the same ones', () => {
@@ -367,7 +378,7 @@ describe('facades', () => {
         // Decoded in the way of materials.ts, after a trip through a 32-bit float.
         const code = Math.fround(wallCode(wall)) - 1;
         for (let floor = 0; floor < levels; floor++) {
-          const row = floor === 0 ? 0 : floor > Math.floor(code / 1024) - 1.5 ? 2 : 1;
+          const row = floor === 0 ? 0 : floor > Math.floor(code / 1024) - (Math.floor(code / 1024) >= TALL ? 2.5 : 1.5) ? 2 : 1;
           const column = (5 + (Math.floor(code / 128) % 8)) & (PERIOD - 1);
           expect(table[(((code % 128) * 3 + row) * PERIOD + column) * 4]).toBe(tileAt(wall, 5, floor));
         }

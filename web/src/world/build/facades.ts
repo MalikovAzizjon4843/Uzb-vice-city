@@ -25,6 +25,7 @@ export const Tile = {
   ShedWall: 38, ShedStrip: 39, ShedGate: 40,
   MonumentWall: 41, MonumentNiche: 42, Frieze: 43,
   Signs: 44,
+  CurtainGrid: 45, CurtainPier: 46, Crown: 47,
 } as const;
 export type Tile = (typeof Tile)[keyof typeof Tile];
 
@@ -44,12 +45,13 @@ const LIT: Partial<Record<Tile, number>> = {
   [Tile.ShopWide]: 0.93, [Tile.ShopSplit]: 0.93, [Tile.ShopDoor]: 1, [Tile.Lobby]: 1,
   [Tile.PanelStairs]: 0.8, [Tile.PanelDoor]: 1, [Tile.BrickDoor]: 1, [Tile.CivicDoor]: 1, [Tile.ScreenDoor]: 1,
   [Tile.Curtain]: 0.3, [Tile.CurtainBand]: 0.3, [Tile.CivicBase]: 0.2, [Tile.CivicTall]: 0.2, [Tile.CivicTop]: 0.2,
+  [Tile.CurtainGrid]: 0.3, [Tile.CurtainPier]: 0.12, [Tile.Crown]: 0,
   [Tile.CivicPlain]: 0.2, [Tile.ShedStrip]: 0.15, [Tile.MonumentNiche]: 0.5,
 };
 const USUALLY_LIT = 0.36;
 /** How much of the sky the glass shows. */
 const GLOSS: Partial<Record<Tile, number>> = {
-  [Tile.Curtain]: 1, [Tile.CurtainBand]: 0.8, [Tile.Lobby]: 0.5, [Tile.ShopWide]: 0.25, [Tile.ShopSplit]: 0.25, [Tile.ShopDoor]: 0.25,
+  [Tile.Curtain]: 1, [Tile.CurtainBand]: 0.8, [Tile.CurtainGrid]: 0.7, [Tile.CurtainPier]: 0.6, [Tile.Lobby]: 0.5, [Tile.ShopWide]: 0.25, [Tile.ShopSplit]: 0.25, [Tile.ShopDoor]: 0.25,
 };
 
 type Row = readonly Tile[];
@@ -68,7 +70,8 @@ const WALL_COLORS = {
   panel: [0xe9e2d2, 0xf0ece2, 0xdccfb6, 0xe4d8c0, 0xd8d5cb, 0xeadfc8, 0xd3c6ab, 0xe6e4dc],
   plaster: [0xefe6d2, 0xf3efe6, 0xe3d2ae, 0xe9dcc2, 0xdcc9a4, 0xf0e4c8, 0xe2d8c8, 0xe7cfae],
   brick: [0xe0c896, 0xd3b683, 0xe8d8b4, 0xd9bd95, 0xeee3ca, 0xd0a883, 0xdcc6a0],
-  modern: [0xd9dcdd, 0xeceae4, 0xc4c9cc, 0xd8cdb8, 0xb4bbc0],
+  // Close to the shade of the glass, or a tower turns into stripes at a distance.
+  modern: [0x9ea6aa, 0xb3aea2, 0x8b959b, 0xbcb3a2, 0xa39a8c, 0x98a3a0],
   stone: [0xf1ece0, 0xe8dec8, 0xe2d6bc, 0xf4f1ea, 0xdfd3bd],
   shed: [0xb4b7b4, 0xa3aeb4, 0xc4b9a4, 0x9aa69e],
   monument: [0xd9bf8e, 0xd2b683, 0xdfc89c, 0xccae7c],
@@ -118,11 +121,12 @@ function brick(upper: Row, back: Row, base: Tile): Design {
   };
 }
 
-function glass(tile: Tile): Design {
-  const all = layout(row(tile), row(tile));
+/** The entrance floor and the crown go all around the building. */
+function glass(upper: Row): Design {
+  const all = layout(row(Tile.Lobby), upper, row(Tile.Crown));
   return {
-    front: layout(row(Tile.Lobby), row(tile)), shops: null, back: all, end: all, blank: blank(Tile.PlasterWall),
-    colors: WALL_COLORS.modern, accents: [4, 7, 8, 1], frames: [2, 3, 3], bay: 3, cornice: 0,
+    front: all, shops: null, back: all, end: all, blank: blank(Tile.PlasterWall, Tile.Crown),
+    colors: WALL_COLORS.modern, accents: [1, 9, 7, 0], frames: [2, 3, 3], bay: 3, cornice: 0.3,
   };
 }
 
@@ -167,8 +171,9 @@ export const DESIGNS = {
   panelOrnament: panel(row(W, D, W, W), row(O, S, O, O, B, O, O, B), row(O, W), row(Q)),
   brickSquare: brick(row(K, K, K, KB, K, K, KB, K), row(K), K),
   brickArched: brick(row(A), row(A, A, K), A),
-  glassCurtain: glass(Tile.Curtain),
-  glassBands: glass(Tile.CurtainBand),
+  glassCurtain: glass(row(Tile.Curtain, Tile.Curtain, Tile.Curtain, Tile.Curtain, Tile.Curtain, Tile.CurtainPier, Tile.Curtain, Tile.CurtainPier)),
+  glassBands: glass(row(Tile.CurtainBand, Tile.CurtainBand, Tile.CurtainBand, Tile.CurtainPier)),
+  glassGrid: glass(row(Tile.CurtainGrid)),
   civicColumns: civic(Tile.CivicTall, Tile.CivicTop),
   civicPlain: civic(Tile.CivicPlain, Tile.CivicPlain),
   screenStars: screen(Tile.LatticeStar, row(Tile.LatticeStar)),
@@ -215,9 +220,13 @@ export function layoutTable(): Uint8Array<ArrayBuffer> {
   return new Uint8Array(out);
 }
 
+/** A tall building needs a higher crown to be seen from afar. */
+export const TALL = 10;
+const topFloors = (levels: number): number => (levels >= TALL ? 2 : 1);
+
 /** The tile of a bay. The shader does the same with the numbers of `wallCode`. */
 export function tileAt({ layout: index, phase, levels }: Wall, column: number, floor: number): Tile {
-  const at = floor === 0 ? 0 : floor >= levels - 1 ? ROWS - 1 : 1;
+  const at = floor === 0 ? 0 : floor >= levels - topFloors(levels) ? ROWS - 1 : 1;
   return layoutOf(index)[at]![(column + phase) % PERIOD]!;
 }
 
@@ -274,7 +283,7 @@ export function lookCode({ seed, accent, frame, age }: Look): number {
 type Chances = readonly DesignName[];
 const PANELS: Chances = ['panelPlain', 'panelBalconies', 'panelOrnament'];
 const BRICKS: Chances = ['brickSquare', 'brickArched'];
-const GLASSES: Chances = ['glassCurtain', 'glassBands'];
+const GLASSES: Chances = ['glassCurtain', 'glassBands', 'glassGrid'];
 const SCREENS: Chances = ['screenStars', 'screenRings', 'screenFins'];
 const YARDS: Chances = ['yardGate', 'yardWindows'];
 const ROWS_OF_SHOPS: Chances = ['shopsPlain', 'shopsScreen'];
@@ -293,11 +302,11 @@ export function designsFor(b: Building): Chances {
     case BuildingKind.Apartments:
       if (levels <= 2) return BRICKS;
       if (levels <= 4) return [...PANELS, ...BRICKS];
-      return levels <= 10 ? PANELS : [...PANELS, 'glassBands'];
+      return levels <= 10 ? PANELS : [...PANELS, 'glassGrid'];
     case BuildingKind.Office:
       if (levels >= 7) return GLASSES;
       if (area < 250) return BRICKS;
-      return levels <= 2 ? [...BRICKS, 'screenFins'] : ['screenStars', 'glassBands', 'civicPlain', 'screenRings', 'glassCurtain', 'civicColumns'];
+      return levels <= 2 ? [...BRICKS, 'screenFins'] : ['screenStars', 'glassGrid', 'civicPlain', 'screenRings', 'glassCurtain', 'civicColumns'];
     case BuildingKind.Retail:
       return levels >= 5 ? GLASSES : ROWS_OF_SHOPS;
     case BuildingKind.Hotel:

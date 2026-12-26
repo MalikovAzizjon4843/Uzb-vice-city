@@ -216,7 +216,7 @@ Not checked yet:
 
 ## Stage 7B: facades
 
-Done: a brighter night, so that the car and the road edges can be seen at 22:00. 18 designs of walls in one texture painted
+Done: a brighter night, so that the car and the road edges can be seen at 22:00. 19 designs of walls in one texture painted
 by code: panel houses with ornaments, brick, glass, columned civic buildings, rows of shops, yard houses, sun screens, sheds
 and monuments. Entrances, balconies, air conditioners, lit windows and shop fronts, dirt by age. Real cornices, balconies,
 canopies, awnings and porticos within 90 m. No outside asset.
@@ -240,5 +240,8 @@ Not checked yet:
 Road markings were painted by the carriageway itself. So the round end of each road covered the lines of the road before it,
 the dashes began anew on every piece between two junctions and were cut at its end, and edge lines stopped on both sides of a
 junction. Now they are lines of their own on a layer above all carriageways, with one more draw call per block.
+
+Tall glass buildings no longer turn into blue and white stripes at a distance: walls close to the shade of the glass, tinted
+glass, three rhythms, a lobby floor and a crown on all sides.
 
 Known gap: a block does not know the streets of the next one, so near a block border a line can run into a junction.

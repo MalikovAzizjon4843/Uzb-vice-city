@@ -320,6 +320,25 @@ const PAINT: Readonly<Record<keyof typeof Tile, (p: Painter) => void>> = {
     for (const x of [0, 0.333, 0.667]) p.rect(x, 0.31, x + 0.014, 0.96, FRAME, 0.55);
     p.rect(0.496, 0, 0.504, 0.28, WALL, 0.7);
   },
+  CurtainGrid(p) {
+    p.rect(0, 0, 1, 1, WALL, 1);
+    p.rect(0.13, 0.03, 0.87, 0.2, WALL, 0.72);
+    p.window(0.14, 0.22, 0.86, 0.94, [0.5], [], false);
+    p.shade(0, 0, 1, 0.012, 0.75);
+  },
+  CurtainPier(p) {
+    p.rect(0, 0, 1, 1, WALL, 0.86);
+    for (const y of [0, 0.33, 0.66]) p.shade(0, y, 1, y + 0.014, 0.7);
+    p.rect(0.42, 0, 0.58, 1, GLASS, 0.9);
+    p.rect(0.41, 0, 0.425, 1, FRAME, 0.5);
+    p.rect(0.575, 0, 0.59, 1, FRAME, 0.5);
+  },
+  Crown(p) {
+    p.rect(0, 0, 1, 1, WALL, 0.42);
+    for (let i = 0; i < 8; i++) p.rect(i / 8, 0, i / 8 + 0.06, 1, WALL, 1.02);
+    p.rect(0, 0, 1, 0.07, WALL, 1.1);
+    p.rect(0, 0.9, 1, 1, WALL, 1.1);
+  },
   Lobby(p) {
     p.rect(0, 0, 1, 1, FRAME, 0.4);
     p.rect(0.03, 0.02, 0.97, 0.82, GLASS, 1);
