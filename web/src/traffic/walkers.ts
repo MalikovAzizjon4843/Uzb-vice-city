@@ -19,6 +19,8 @@ const CROSS_HURRY = 1.2;
 const SAFE_GAP = 4.5;
 const LOOK_EVERY = 0.3;
 const MAX_WAIT = 40;
+/** Metres to the left of a one-way road where the opposite carriageway is looked for. */
+const MEDIAN_PROBES = [2, 5, 8, 11, 14];
 const ROAD_CHECK_STEP = 1.5;
 const LIE_TIME = 3;
 const RISE_TIME = 1.2;
@@ -413,13 +415,16 @@ export class WalkerSim {
         pavement.blocked = around.isWalled(p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!);
       }
       // Beside a narrow median, or inside a large junction, the pavement would lie on another road.
-      const { path } = pavement;
-      let onRoad = 0;
+      const { path, edge, right } = pavement;
+      let onRoad = 0, onMedian = 0, checks = 0;
       for (let s = 0; s <= path.length && onRoad < 2; s += ROAD_CHECK_STEP) {
-        const { x, z } = path.at(s, { x: 0, z: 0, dx: 0, dz: 0 });
+        const { x, z, dx, dz } = path.at(s, { x: 0, z: 0, dx: 0, dz: 0 });
+        checks++;
         if (around.isOnRoad(x, z)) onRoad++;
+        // The strip between two carriageways has grass, trees and fences.
+        if (edge.road.oneway && !right && MEDIAN_PROBES.some((d) => around.isOnRoad(x + dz * d, z - dx * d))) onMedian++;
       }
-      pavement.blocked ||= onRoad > 1;
+      pavement.blocked ||= onRoad > 1 || onMedian > checks / 2;
     }
     return pavement.blocked;
   }

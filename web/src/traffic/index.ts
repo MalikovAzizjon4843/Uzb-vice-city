@@ -33,7 +33,16 @@ const LIGHTS_VISIBILITY = 600;
 
 export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
   const random = createRandom((Math.random() * 2 ** 32) >>> 0);
-  const limits = window.matchMedia('(pointer: coarse)').matches ? TOUCH : FULL;
+  const most = window.matchMedia('(pointer: coarse)').matches ? TOUCH : FULL;
+  // The number that may be there now follows the level of quality.
+  const limits: Limits = {
+    get cars() {
+      return Math.round(most.cars * ctx.quality.cars);
+    },
+    get walkers() {
+      return Math.round(most.walkers * ctx.quality.walkers);
+    },
+  };
   const listeners = new Set<(event: TrafficEvent) => void>();
   const emit = (event: TrafficEvent): void => {
     for (const listener of [...listeners]) listener(event);
@@ -45,8 +54,8 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
   const walkers = new WalkerSim(random, pavements, emit);
   const bodies = new CarBodies(ctx.rapier, ctx.physics, cars, emit);
   const population = new Population(graph, cars, walkers, pavements, limits, random);
-  const carView = new CarView(ctx.scene, limits.cars);
-  const walkerView = new WalkerView(ctx.scene, limits.walkers);
+  const carView = new CarView(ctx.scene, most.cars);
+  const walkerView = new WalkerView(ctx.scene, most.walkers);
   const signalView = new SignalView(ctx.scene, ctx.rapier, ctx.physics, world);
 
   const refresh = (): void => {
