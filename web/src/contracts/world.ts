@@ -1,3 +1,4 @@
+import type { Texture } from 'three';
 import type { BlockIndex } from './geo';
 import type { MapPoint, Road } from './block';
 import type { GameContext, GameSystem } from './game';
@@ -31,6 +32,8 @@ export interface WorldApi extends GameSystem {
   setTimeOfDay(hours: number): void;
   /** 0 in full daylight, 1 at night. */
   readonly darkness: number;
+  /** A small picture of sky and street all around, for shiny things. The same object for the whole game. */
+  readonly reflections: Texture;
 }
 
 export type CreateWorld = (ctx: GameContext) => Promise<WorldApi>;

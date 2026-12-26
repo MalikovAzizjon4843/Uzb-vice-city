@@ -198,6 +198,9 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   within 90 m of the focus. Only the columns of porticos have colliders; they never stand on a carriageway.
 - World sets tone mapping (ACES) for everything lit. Sky, fog and other shaders of our own are painted in their final
   colours. A bright glow turns pale under it, so lamps use pure colours and little intensity.
+- `WorldApi.reflections` is a small cube picture of sky and street that shiny things mirror (`world/reflections.ts`). One of
+  its faces is painted per frame, with a pause between rounds, and it costs one draw call in such a frame. It holds the sky
+  and a plain ground, never the real buildings.
 - Signals and trees mapped on a carriageway are moved to its edge. Parks and forests also get trees that are
   not in the map data. Traffic signals are
   drawn and switched by the traffic module.
@@ -205,6 +208,13 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   `setInput` replaces the player with any `DriveInputSource`, and `hold` keeps the car on its brakes before a start.
 - Cars are listed in `web/src/vehicle/cars.ts`, which loads neither three.js nor Rapier, so menus may import it.
   `carId` of `createVehicle` picks one and `setCar` swaps it in place. The server knows only ids and prices.
+- `setCar(carId, paint)` with the same car and another colour only paints it. The eight colours are in `vehicle/paints.ts`.
+- Car models are built by code in `vehicle/model` from numbers (`looks.ts`) at three levels: the player's car (at most
+  25 000 triangles), near traffic and other racers (4 000) and far traffic (500). Tests enforce this. Everything on the
+  body is one geometry; the attribute `finish` says how rough and metallic a vertex is and to which lamp it belongs.
+- What the springs show is only for the eye (`vehicle/motion.ts`): lean, dive, and the jolt on a kerb. Kerbs have no
+  colliders. A wheel meets one when `surfaceAt` changes near the edge of a road that has a pavement. Each jolt adds one to
+  `VehicleState.bumps`, and audio plays it. Indicators come on by themselves when the car turns at low speed.
 - Every car stays below 70 m/s: the server treats anything faster as cheating.
 - `VehicleState.resets` grows when the car is put somewhere. The camera jumps then instead of turning slowly.
 - `VehicleState.position` is on the road under the middle of the car, not its centre of mass.
@@ -234,7 +244,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 - Browsers allow sound only after a key or a touch, so the game is silent until then. It is also silent in a
   hidden tab.
 - `web/src/account` talks to the server and `web/src/ui` is the menu (Vue). Neither runs in the frame loop: `App.vue`
-  calls `game.setCar` when the player's current car changes and reads `game.metresDriven` every 30 s.
+  calls `game.setCar` when the player's current car or its colour changes and reads `game.metresDriven` every 30 s.
 - The menu is a modal `<dialog>`, opened by its button or Escape. It stops `keydown` but lets `keyup` through, so no
   pedal stays pressed. The game goes on behind it.
 - Every collider sets its group with `collisionGroups()`.
@@ -246,6 +256,8 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   time and the smallest node id of the junction, so every player can compute the same one.
 - A traffic car is kinematic until something is about to hit it. Then it becomes a dynamic body, and when it has
   come to rest upright it drives back to its lane.
+- Traffic draws two models per type of car, fine up to 42 m (times `quality.propDistance`). The simple one throws the
+  shadow of both, and cars out of sight are only in the shadow pass.
 - Pedestrians have no colliders. They react to the player's position and speed, and cars brake for them.
 - Cars and people appear and disappear out of sight or far away. Their number follows the hour, the weather and the level of graphics;
   touch devices get about half. Limits are in `traffic/index.ts`.
@@ -311,6 +323,9 @@ whether it runs.
 - Money is whole so'm and changes only in `Wallet.change`, which writes an entry in the same transaction. An entry is
   unique by its kind and subject, so nothing is paid twice.
 - `CarCatalogue` has ids and prices; `web/src/vehicle/cars.ts` has how the cars drive. A new car needs both.
+- Colours are free. `PUT /api/garage/{carId}/paint` saves one for an own car, and `Profile.paints` has only the cars that were
+  painted. A guest's colours are in `localStorage` (`account/localPaints.ts`) and do not move into an account. A new colour
+  needs `openapi.yaml`, `PaintCatalogue` and `paints.ts`.
 - Distance driven is reported by the client as a growing total for each time the game is opened. The server cuts off
   what exceeds 70 m/s. No money depends on it.
 - The build copies `cities/*.json`, so the server knows a new city after it is built again.

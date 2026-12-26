@@ -19,6 +19,8 @@ describe('CameraRig', () => {
     steerAngle: 0,
     wheelsOnGround: 4,
     resets: 0,
+    bumps: 0,
+    bumpStrength: 0,
     roofTop: new Vector3(0, 1.4, 0),
     bonnetView: new Vector3(0, 1.17, -0.85),
   };

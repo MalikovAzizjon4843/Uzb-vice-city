@@ -11,9 +11,10 @@ export interface VehicleApi extends GameSystem {
   reset(at: Pick<SpawnPoint, 'x' | 'z' | 'heading'>): void;
   /**
    * Swaps the car where it stands, at rest. Counts as a reset. An unknown id gives the default car.
-   * The ids are in web/src/vehicle/cars.ts.
+   * The ids are in web/src/vehicle/cars.ts. `paint` is an id from paints.ts; without it the car has its own colour. The
+   * same car in another colour is only painted and goes on driving.
    */
-  setCar(carId: string): void;
+  setCar(carId: string, paint?: string): void;
   /** While held the car stands on its brakes and ignores the player, for example before a race. */
   hold(held: boolean): void;
   /** Replaces the player's controls, for example with a bot. */
@@ -49,10 +50,13 @@ export interface VehicleState {
    * in that moment, so whatever follows them has to start again.
    */
   readonly resets: number;
-  /** Where the bonnet camera sits, in vehicle space. Changes with the car. */
+  /** Where the bonnet camera sits, in vehicle space. Changes with the car and shakes with its body. */
   readonly bonnetView: Vector3;
-  /** Middle of the roof, in vehicle space. Changes with the car. */
+  /** Middle of the roof, in vehicle space. Changes with the car and leans with its body. */
   readonly roofTop: Vector3;
+  /** Grows by one each time a wheel jolts over a kerb. `bumpStrength` is how hard the last time, 0..1. */
+  readonly bumps: number;
+  readonly bumpStrength: number;
 }
 
 /** Sampled once per simulation step. */

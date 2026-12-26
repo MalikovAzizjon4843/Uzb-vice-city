@@ -28,8 +28,8 @@ export interface FrameProbe extends DebugSink {
 }
 
 export interface Game {
-  /** Swaps the player's car where it stands. Ids are in web/src/vehicle/cars.ts. */
-  setCar(carId: string): void;
+  /** Swaps or paints the player's car where it stands. Ids are in web/src/vehicle/cars.ts and paints.ts. */
+  setCar(carId: string, paint?: string): void;
   /** Distance driven on wheels since the game was opened. */
   metresDriven(): number;
   /** For the connection to the race server. */
@@ -148,7 +148,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     });
     cleanups.push(() => void renderer.setAnimationLoop(null));
 
-    return { setCar: (carId) => vehicle.setCar(carId), metresDriven: () => metres, race, quality, dispose };
+    return { setCar: (carId, paint) => vehicle.setCar(carId, paint), metresDriven: () => metres, race, quality, dispose };
   } catch (error) {
     dispose();
     throw error;
