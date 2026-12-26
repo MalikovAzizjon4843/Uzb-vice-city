@@ -8,7 +8,7 @@
 | 3. Taxi | done, see what is not checked |
 | 4. Backend: accounts, garage, wallet | done, see what is not checked |
 | 5. Online race | |
-| 6. Second city | |
+| 6. Second city | done, see what is not checked |
 
 ## Stage 0
 
@@ -169,3 +169,27 @@ Not checked yet:
 - By a person: whether bots, gates and prizes feel fair.
 - On a real phone, in Safari and Firefox, and FPS on the owner's computer.
 - The server has not been deployed, so people can meet only in one local network or on one computer.
+
+## Stage 6: second city
+
+Done: a second city of 2.5 x 2 km, added with one JSON file, one converter run and one `npm run routes`: 20 blocks,
+419 KB, 5188 buildings from OSM and 2779 from Microsoft, 96% of drivable road length in one network, three race
+circuits. Its bounds are not symmetric, unlike those of the first city. First load with it: 1.97 MB. The menu tab
+"Shahar" changes the city.
+
+The new map found two faults that every later city could have met, both fixed for any city: a building outline that
+crossed itself after a road was cut out of it, and taxi rides with a detour that the server refuses.
+
+Checked in Chromium: changing from the first city to this one in the menu, the start, and the world alone from 10
+places: at most 137 draw calls and 310 000 triangles. With traffic at the start: 103 draw calls and 360 000 triangles.
+
+Known gaps:
+
+- Monuments look like office blocks: they get walls with rows of windows, flat roofs and stepped domes. Most of
+  their names are missing, because OSM has them on the outline and the converter uses the parts.
+- The tombs of Shohizinda have no height in OSM and get 3 to 6 m.
+
+Not checked yet:
+
+- The race circuits by driving them. Tests check that they are clear of buildings and have a straight grid.
+- FPS on the owner's computer, a real phone, Safari and Firefox.
