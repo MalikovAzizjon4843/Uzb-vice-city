@@ -10,6 +10,7 @@ const PROBLEMS: Readonly<Record<Problem, string>> = {
   bad_credentials: "Taxallus yoki parol noto'g'ri.",
   too_many_attempts: "Juda ko'p urinish bo'ldi. 15 daqiqadan keyin qayta urinib ko'ring.",
   unknown_car: 'Bunday mashina topilmadi.',
+  unknown_paint: 'Bunday rang topilmadi.',
   unknown_city: 'Bunday shahar topilmadi.',
   car_already_owned: 'Bu mashina sizda bor.',
   car_not_owned: 'Bu mashina hali sizniki emas.',

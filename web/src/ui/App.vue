@@ -24,6 +24,7 @@ const server = createServer();
 const account = createAccount(server);
 const ledger = createTaxiLedger(server, account, createLocalLedger());
 const drivenCar = (): string => account.profile.value?.currentCar ?? CARS[0].id;
+const drivenPaint = (): string | undefined => account.paints.value[drivenCar()];
 
 const race = shallowRef<RaceSession | null>(null);
 const quality = ref<QualityChoice>('auto');
@@ -50,7 +51,7 @@ onMounted(async () => {
     game = created;
     quality.value = game.quality.choice;
     level.value = game.quality.settings.name;
-    game.setCar(drivenCar());
+    game.setCar(drivenCar(), drivenPaint());
     stopReport = startPlayReport(server, account, city.id, () => created.metresDriven());
     race.value = createRaceSession({ cityId: city.id, game: created.race });
     status.value = 'ready';
@@ -60,9 +61,9 @@ onMounted(async () => {
   }
 });
 
-watch(drivenCar, (carId) => {
-  game?.setCar(carId);
-  race.value?.carChanged();
+watch([drivenCar, drivenPaint], ([carId, paint], [before]) => {
+  game?.setCar(carId, paint);
+  if (carId !== before) race.value?.carChanged();
 });
 function chooseQuality(choice: QualityChoice): void {
   quality.value = choice;

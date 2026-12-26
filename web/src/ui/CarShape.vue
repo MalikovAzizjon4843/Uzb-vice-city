@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { CarSpec } from '../vehicle/carSpec';
 
 /** Side view of a car, drawn from the numbers that its 3D model is made of. One unit is a metre. */
-const { spec } = defineProps<{ spec: CarSpec }>();
+const { spec, paint } = defineProps<{ spec: CarSpec; paint: number }>();
 
 const LONGEST = 2.6;
 const shape = computed(() => {
@@ -14,7 +14,7 @@ const shape = computed(() => {
   return {
     body: points([[-l, floor], [-l, shoulder - 0.03], [rearFoot, shoulder], [glassFoot, shoulder], [l - 0.1, nose], [l, floor + 0.15], [l - 0.05, floor]]),
     cabin: points([[rearFoot, shoulder], [roofRear, roof], [roofFront, roof], [glassFoot, shoulder]]),
-    paint: `#${spec.body.paint.toString(16).padStart(6, '0')}`,
+    paint: `#${paint.toString(16).padStart(6, '0')}`,
     wheels: [-spec.halfWheelbase, spec.halfWheelbase],
     wheelY: y(spec.wheelRadius),
   };
