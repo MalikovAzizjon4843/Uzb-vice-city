@@ -38,7 +38,7 @@ function head(x: number, y: number): BufferGeometry[] {
   ];
   return [
     part(box(0.38, 1.12, 0.3, x, y, 0), 0x1d2023),
-    ...lamp(0.35, 0xff2a1c, Part.Red), ...lamp(0, 0xffb01c, Part.Yellow), ...lamp(-0.35, 0x24e07a, Part.Green),
+    ...lamp(0.35, 0xff0a06, Part.Red), ...lamp(0, 0xffa000, Part.Yellow), ...lamp(-0.35, 0x24e07a, Part.Green),
   ];
 }
 
@@ -225,7 +225,7 @@ function lampMaterial(): MeshLambertMaterial {
         `#include <color_vertex>
         float on = part < 0.5 ? -1.0 : part < 1.5 ? lamps.x : part < 2.5 ? lamps.y : lamps.z;
         if (on > -0.5) vColor.rgb *= 0.12 + 0.6 * on;
-        vGlow = max(on, 0.0) * 2.6;`,
+        vGlow = max(on, 0.0) * 1.5;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vGlow;')

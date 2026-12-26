@@ -129,7 +129,6 @@ export const createWorld: CreateWorld = async (ctx) => {
     },
     update(frameDt) {
       timeOfDay = wrapHours(timeOfDay + frameDt / SECONDS_PER_HOUR);
-      sky.follow(focus.x, focus.z);
       sky.setConditions(timeOfDay, weather);
       streamer.pump(INSTALL_BUDGET_MS);
       for (const { view } of streamer.views.values()) view.update(focus.x, focus.z);

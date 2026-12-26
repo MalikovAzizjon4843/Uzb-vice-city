@@ -1,22 +1,22 @@
 import type { GameContext } from '../contracts/game';
 import {
-  BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, MeshLambertMaterial, PlaneGeometry, ShaderMaterial,
+  ACESFilmicToneMapping, BackSide, Color, Fog, HemisphereLight, Mesh, MeshLambertMaterial, PlaneGeometry, ShaderMaterial,
   SphereGeometry, Vector3,
 } from 'three';
+import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { WeatherState } from '../contracts/weather';
 import { CLEAR_VISIBILITY } from '../contracts/weather';
 import { daylightAt, smoothstep } from './daylight';
 import type { WorldUniforms } from './materials';
 import { RenderOrder } from './materials';
+import { CitySunShadow, smoothShadowEdges } from './sunShadow';
 
-const SHADOW_HALF = 110;
-const SHADOW_MAP = 2048;
-const SUN_DISTANCE = 400;
+const EXPOSURE = 1.12;
 /** The light never comes in flatter than this, or shadows would be endless. */
 const MIN_LIGHT_Y = 0.16;
 
-const DAY = { top: new Color(0x3f7fc4), horizon: new Color(0xc3d8e6), light: new Color(0xfff2dd) };
-const DUSK = { top: new Color(0x3d4f86), horizon: new Color(0xe39a68), light: new Color(0xff9a52) };
+const DAY = { top: new Color(0x3f7fc4), horizon: new Color(0xcddade), light: new Color(0xffdfb6) };
+const DUSK = { top: new Color(0x3d4f86), horizon: new Color(0xe39a68), light: new Color(0xff8a3c) };
 const NIGHT = { top: new Color(0x060b18), horizon: new Color(0x18223a), light: new Color(0x8ea6d8) };
 /** Closed cloud cover and dust by day. At night both turn into a dark version of themselves. */
 const GREY = { top: new Color(0x8b959e), horizon: new Color(0xb4bcc2) };
@@ -82,15 +82,17 @@ export interface Sky {
   readonly darkness: number;
   /** Time and weather to light, haze and wet ground. */
   setConditions(hours: number, weather: WeatherState): void;
-  /** Keeps the shadows around the player. */
-  follow(x: number, z: number): void;
   dispose(): void;
 }
 
 /** Sky, sun or moon, ambient light, fog and the bare ground under the city. */
 export function createSky({ scene, renderer, city }: GameContext, uniforms: WorldUniforms): Sky {
-  const previousShadows = renderer.shadowMap.enabled;
+  const before = { shadows: renderer.shadowMap.enabled, toneMapping: renderer.toneMapping, exposure: renderer.toneMappingExposure };
   renderer.shadowMap.enabled = true;
+  smoothShadowEdges();
+  // For everything lit. Sky and fog are painted in their final colours and match each other.
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = EXPOSURE;
 
   const fog = new Fog(0xffffff);
   scene.fog = fog;
@@ -126,33 +128,14 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
   plain.receiveShadow = true;
 
   const ambient = new HemisphereLight();
-  const light = new DirectionalLight();
+  const light = new SunLight();
   light.castShadow = true;
-  light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
-  light.shadow.bias = -0.0004;
-  light.shadow.normalBias = 0.12;
-  Object.assign(light.shadow.camera, {
-    left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: 1, far: SUN_DISTANCE * 2,
-  });
-  light.shadow.camera.updateProjectionMatrix();
-  scene.add(dome, plain, ambient, light, light.target);
+  light.shadow.dispose();
+  light.shadow = new CitySunShadow();
+  scene.add(dome, plain, ambient, light);
 
-  const direction = new Vector3(0, 1, 0);
-  const focus = new Vector3();
   const scratch = new Color();
   let darkness = 0;
-
-  const place = (): void => {
-    // Move in whole texels, or the edges of shadows would crawl while driving.
-    const texel = (SHADOW_HALF * 2) / SHADOW_MAP;
-    const right = new Vector3(0, 1, 0).cross(direction).normalize();
-    const up = direction.clone().cross(right);
-    const a = Math.round(focus.dot(right) / texel) * texel - focus.dot(right);
-    const b = Math.round(focus.dot(up) / texel) * texel - focus.dot(up);
-    light.target.position.copy(focus).addScaledVector(right, a).addScaledVector(up, b);
-    light.position.copy(light.target.position).addScaledVector(direction, SUN_DISTANCE);
-    light.target.updateMatrixWorld();
-  };
 
   return {
     get darkness() {
@@ -202,26 +185,22 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
 
       // One light for both: the moon stands opposite the sun and takes over when both are faint.
       const isSun = day.y > -0.02;
-      direction.set(day.x, day.y, day.z).multiplyScalar(isSun ? 1 : -1);
-      direction.y = Math.max(direction.y, MIN_LIGHT_Y);
-      direction.normalize();
+      // The light shines from its position towards the origin.
+      light.position.set(day.x, day.y, day.z).multiplyScalar(isSun ? 1 : -1);
+      light.position.y = Math.max(light.position.y, MIN_LIGHT_Y);
+      light.position.normalize();
       const height = Math.min(1, Math.abs(day.y + 0.02) / 0.25);
       const direct = (1 - smoothstep(0.2, 1, clouds)) * (1 - 0.75 * dust) * (1 - 0.8 * haze);
-      light.intensity = (isSun ? 2.7 : 0.45) * height * direct;
+      light.intensity = (isSun ? 3.8 : 0.9) * height * direct;
       light.color.copy(isSun ? DAY.light : NIGHT.light);
       if (isSun) light.color.lerp(DUSK.light, day.glow);
-      ambient.color.copy(skyUniforms.uTop.value).lerp(fog.color, 0.6);
+      ambient.color.copy(skyUniforms.uTop.value).lerp(fog.color, 0.75);
       ambient.groundColor.set(DRY_GROUND).lerp(ambient.color, 0.35).multiplyScalar(0.7 - 0.45 * darkness);
       // What the clouds take from the sun comes back from the whole sky, but not all of it.
-      ambient.intensity = 1.9 + 1.4 * darkness + 0.9 * (1 - direct) * (1 - darkness) * gloom + 3 * lightning;
-      place();
-    },
-    follow(x, z) {
-      focus.set(x, 0, z);
-      place();
+      ambient.intensity = 2.1 + 3.8 * darkness + 1.1 * day.glow * (1 - darkness) + 0.9 * (1 - direct) * (1 - darkness) * gloom + 3 * lightning;
     },
     dispose() {
-      scene.remove(dome, plain, ambient, light, light.target);
+      scene.remove(dome, plain, ambient, light);
       if (scene.fog === fog) scene.fog = null;
       light.dispose();
       ambient.dispose();
@@ -229,7 +208,9 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
         m.geometry.dispose();
         m.material.dispose();
       }
-      renderer.shadowMap.enabled = previousShadows;
+      renderer.shadowMap.enabled = before.shadows;
+      renderer.toneMapping = before.toneMapping;
+      renderer.toneMappingExposure = before.exposure;
     },
   };
 }
