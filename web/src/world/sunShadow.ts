@@ -46,11 +46,22 @@ export class CitySunShadow extends SunLightShadow {
   readonly #direction = new Vector3();
   readonly #forward = new Vector3();
   readonly #center = new Vector3();
+  /** What was asked for. The renderer may lower `mapSize`. */
+  #wanted = MAP_SIZE;
+  #farRadius = FAR_RADIUS;
 
   constructor() {
     super();
     this.mapSize.set(MAP_SIZE, MAP_SIZE);
     this.normalBias = 0.02;
+  }
+
+  /** Texels on each side of one map, and how far the wide one reaches. Free to call every frame. */
+  resize(mapSize: number, farRadius: number): void {
+    this.#farRadius = farRadius;
+    if (mapSize === this.#wanted) return;
+    this.#wanted = mapSize;
+    this.mapSize.set(mapSize, mapSize);
   }
 
   override updateMatrices(light: Light, view?: Camera): void {
@@ -68,7 +79,7 @@ export class CitySunShadow extends SunLightShadow {
     const size = this.mapSize.x;
     const inset = MARGIN / size;
     let from = -1e10;
-    [NEAR_RADIUS, FAR_RADIUS].forEach((radius, i) => {
+    [NEAR_RADIUS, this.#farRadius].forEach((radius, i) => {
       const { reach, center } = ballOver(radius, slope);
       const fade = reach * (1 - FADE);
       self._cascadeData[i]!.set(from, reach, fade, 0);

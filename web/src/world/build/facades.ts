@@ -328,6 +328,11 @@ export function designsFor(b: Building): Chances {
   }
 }
 
+/** Whether the ground floor has shop windows on its fronts. */
+export function hasShops(look: Look): boolean {
+  return look.shops || ROWS_OF_SHOPS.includes(look.design);
+}
+
 /** Neighbours closer than this, metres between the middles, must differ. */
 const NEIGHBOUR = 70;
 /** A street farther than this from a wall is not its street. */

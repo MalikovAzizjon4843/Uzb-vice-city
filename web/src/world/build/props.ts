@@ -4,8 +4,11 @@ import { headingOf, headingToYaw } from '../../contracts/geo';
 import { BLOCK_SIZE } from '../../contracts/units';
 import { Surface } from '../../contracts/world';
 import type { PropBatch } from './payload';
-import { CELLS, PropKind, SURFACE_SIZE } from './payload';
+import type { MedianStrip } from './medians';
+import { PROP_CELLS, PropKind, SURFACE_SIZE } from './payload';
 import { distanceToSegment, hash01, rasterize } from './polygon';
+import type { Placed } from './streetside';
+import { furnish } from './streetside';
 
 const KINDS: Partial<Record<PointKind, PropKind>> = {
   [PointKind.Tree]: PropKind.Tree,
@@ -31,15 +34,18 @@ const PARK_SPACING = 13;
 const FOREST_SPACING = 9;
 const MAX_PLANTED = 500;
 
-type Placed = [x: number, z: number, yaw: number, scale: number];
-
 export function buildProps(
-  block: BlockData, surface: Uint8Array, footprints: Uint8Array,
-): { trees: (PropBatch | null)[]; props: PropBatch[] } {
+  block: BlockData, surface: Uint8Array, footprints: Uint8Array, medians: readonly MedianStrip[] = [],
+): PropBatch[] {
   const byKind = new Map<PropKind, Placed[]>();
-  const trees: Placed[][] = Array.from({ length: CELLS * CELLS }, () => []);
+  const put = (kind: PropKind, at: Placed): void => {
+    const list = byKind.get(kind);
+    if (list) list.push(at);
+    else byKind.set(kind, [at]);
+  };
   const isBuilt = (x: number, z: number): boolean => footprints[sampleAt(x, z)] === 1;
   const drivable = block.roads.filter((r) => isDrivable(r.class));
+  const taken = new Crowd();
 
   block.points.forEach((p, i) => {
     const kind = KINDS[p.kind];
@@ -50,34 +56,72 @@ export function buildProps(
         ? placeShelter(drivable, p.x, p.z, p.heading)
         : withHeading(moveOffRoads(drivable, p.x, p.z, WIDE_MARGIN[kind]), p.heading);
     if (!at || isBuilt(at.x, at.z)) return;
-    if (kind === PropKind.Tree) {
-      trees[treeCell(at.x, at.z)]!.push([at.x, at.z, hash01(i, 1) * 6.28, 0.8 + hash01(i, 2) * 0.5]);
-    } else {
-      const list = byKind.get(kind) ?? [];
-      list.push([at.x, at.z, headingToYaw(at.heading), 1]);
-      byKind.set(kind, list);
-    }
+    taken.add(at.x, at.z, WIDE_MARGIN[kind] ?? 0.5);
+    if (kind === PropKind.Tree) put(parkTree(hash01(i, 5)), [at.x, at.z, hash01(i, 1) * 6.28, 0.8 + hash01(i, 2) * 0.4]);
+    else put(kind, [at.x, at.z, headingToYaw(at.heading), 1]);
   });
 
-  for (const [x, z, yaw, scale] of plant(block, surface, footprints)) trees[treeCell(x, z)]!.push([x, z, yaw, scale]);
-  return {
-    trees: trees.map((list) => (list.length > 0 ? batch(PropKind.Tree, list) : null)),
-    props: [...byKind].map(([kind, list]) => batch(kind, list)),
-  };
+  furnish(block, medians, {
+    isOpen: (x, z) => !isBuilt(x, z) && surface[sampleAt(x, z)] !== Surface.Water,
+    claim(x, z, radius) {
+      if (!taken.isFree(x, z, radius)) return false;
+      taken.add(x, z, 0.3);
+      return true;
+    },
+    put,
+  });
+  for (const [kind, at] of plant(block, surface, footprints)) if (taken.isFree(at[0], at[1], 2)) put(kind, at);
+  return [...byKind].map(([kind, list]) => batch(kind, list));
 }
 
+/** What already stands somewhere, in a grid. */
+class Crowd {
+  readonly #cells = new Map<number, number[]>();
+
+  add(x: number, z: number, radius: number): void {
+    const key = Math.floor(x / 16) * 1000 + Math.floor(z / 16);
+    const cell = this.#cells.get(key);
+    if (cell) cell.push(x, z, radius);
+    else this.#cells.set(key, [x, z, radius]);
+  }
+
+  /** Nothing within `radius`, which is at most 12. */
+  isFree(x: number, z: number, radius: number): boolean {
+    const cx = Math.floor(x / 16), cz = Math.floor(z / 16);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const cell = this.#cells.get((cx + dx) * 1000 + cz + dz);
+        for (let i = 0; cell && i < cell.length; i += 3) {
+          if (Math.hypot(cell[i]! - x, cell[i + 1]! - z) < radius + cell[i + 2]!) return false;
+        }
+      }
+    }
+    return true;
+  }
+}
+
+function parkTree(pick: number): PropKind {
+  return pick < 0.42 ? PropKind.Tree : pick < 0.68 ? PropKind.Plane : pick < 0.86 ? PropKind.Spruce : PropKind.Poplar;
+}
+
+/** Sorted by cell. Inside a cell the order is random, so that leaving out the last ones thins a wood evenly. */
 function batch(kind: PropKind, list: readonly Placed[]): PropBatch {
-  return { kind, items: new Float32Array(list.flat()) };
+  const cellOf = (p: Placed): number => {
+    const clamp = (v: number): number => Math.min(PROP_CELLS - 1, Math.max(0, Math.floor((v / BLOCK_SIZE) * PROP_CELLS)));
+    return clamp(p[1]) * PROP_CELLS + clamp(p[0]);
+  };
+  const sorted = list
+    .map((p) => ({ p, cell: cellOf(p), order: hash01(Math.round(p[0] * 32), Math.round(p[1] * 32), 77) }))
+    .sort((a, b) => a.cell - b.cell || a.order - b.order);
+  const starts = new Uint16Array(PROP_CELLS ** 2 + 1);
+  for (const { cell } of sorted) starts[cell + 1]!++;
+  for (let i = 1; i < starts.length; i++) starts[i]! += starts[i - 1]!;
+  return { kind, items: new Float32Array(sorted.flatMap(({ p }) => [...p])), starts };
 }
 
 function sampleAt(x: number, z: number): number {
   const clamp = (v: number): number => Math.min(SURFACE_SIZE - 1, Math.max(0, Math.floor(v)));
   return clamp(z) * SURFACE_SIZE + clamp(x);
-}
-
-function treeCell(x: number, z: number): number {
-  const clamp = (v: number): number => Math.min(CELLS - 1, Math.max(0, Math.floor((v / BLOCK_SIZE) * CELLS)));
-  return clamp(z) * CELLS + clamp(x);
 }
 
 interface Place {
@@ -164,8 +208,8 @@ export function moveOffRoads(
 }
 
 /** Trees on a jittered world grid, so that a park cut by a block border stays even. */
-function plant(block: BlockData, surface: Uint8Array, footprints: Uint8Array): Placed[] {
-  const out: Placed[] = [];
+function plant(block: BlockData, surface: Uint8Array, footprints: Uint8Array): [PropKind, Placed][] {
+  const out: [PropKind, Placed][] = [];
   const isFree = (x: number, z: number): boolean => {
     for (const [dx, dz] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
       const at = sampleAt(x + dx, z + dz);
@@ -186,7 +230,7 @@ function plant(block: BlockData, surface: Uint8Array, footprints: Uint8Array): P
         const z = (j + 0.15 + hash01(i, j, 2) * 0.7) * spacing - block.bz * BLOCK_SIZE;
         if (x < 0 || z < 0 || x >= BLOCK_SIZE || z >= BLOCK_SIZE) continue;
         if (!inside.has(sampleAt(x, z)) || !isFree(x, z)) continue;
-        out.push([x, z, hash01(i, j, 3) * 6.28, 0.75 + hash01(i, j, 4) * 0.6]);
+        out.push([parkTree(hash01(i, j, 5)), [x, z, hash01(i, j, 3) * 6.28, 0.7 + hash01(i, j, 4) * 0.45]]);
       }
     }
   }

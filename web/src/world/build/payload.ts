@@ -13,7 +13,11 @@ export interface BlockPayload extends BlockIndex {
   readonly cells: readonly CellPayload[];
   /** TRIM_CELLS x TRIM_CELLS in the same order: what stands out of the walls. */
   readonly trims: readonly (MeshData | null)[];
-  /** Everything except trees and traffic lights, which the traffic module draws. */
+  /** What street lamps and shop windows shed on the ground, see lightTile.ts. */
+  readonly light: Uint8Array<ArrayBuffer>;
+  /** KERB_CELLS x KERB_CELLS in the same order: kerb stones that rise from the ground. */
+  readonly kerbs: readonly (MeshData | null)[];
+  /** Everything that stands around except traffic lights, which the traffic module draws. */
   readonly props: readonly PropBatch[];
   readonly colliders: readonly TrimeshData[];
   /** Surface of every square metre, SURFACE_SIZE per row. */
@@ -24,6 +28,9 @@ export interface BlockPayload extends BlockIndex {
 export const CELLS = 2;
 /** Balconies and cornices are shown only very close, so their cells are smaller. */
 export const TRIM_CELLS = 4;
+export const KERB_CELLS = 4;
+/** Trees, lamps and the like are shown and hidden in small groups. */
+export const PROP_CELLS = 8;
 /** Collision meshes are cut finer than cells, so that adding one never takes a whole frame. */
 export const COLLIDER_CELLS = 4;
 /** One surface sample per metre. */
@@ -32,7 +39,6 @@ export const SURFACE_SIZE = 512;
 export interface CellPayload {
   readonly near: MeshData | null;
   readonly far: MeshData | null;
-  readonly trees: PropBatch | null;
 }
 
 export interface MeshData {
@@ -48,13 +54,27 @@ export interface MeshData {
   readonly bounds: readonly [number, number, number, number];
 }
 
-export const PropKind = { Tree: 0, StreetLamp: 1, BusStop: 2, Fountain: 3, Fuel: 4 } as const;
+/** `Tree` is a small round one, as in yards. */
+export const PropKind = {
+  Tree: 0, StreetLamp: 1, BusStop: 2, Fountain: 3, Fuel: 4, Plane: 5, Spruce: 6, Poplar: 7, Bench: 8, Fence: 9,
+} as const;
 export type PropKind = (typeof PropKind)[keyof typeof PropKind];
+
+export function isTree(kind: PropKind): boolean {
+  return kind === PropKind.Tree || kind === PropKind.Plane || kind === PropKind.Spruce || kind === PropKind.Poplar;
+}
+
+/** How many of a group are there when only this share of them is wanted. The first ones stay. */
+export function keptOf(count: number, share: number): number {
+  return Math.ceil(count * share - 1e-6);
+}
 
 export interface PropBatch {
   readonly kind: PropKind;
-  /** x, z, yaw, scale for each. */
+  /** x, z, yaw, scale for each, one cell after another. Fences are stretched only along their length. */
   readonly items: Float32Array<ArrayBuffer>;
+  /** Where each of the PROP_CELLS x PROP_CELLS cells begins, and the end of the last one. */
+  readonly starts: Uint16Array<ArrayBuffer>;
 }
 
 export interface TrimeshData {
@@ -64,7 +84,7 @@ export interface TrimeshData {
 
 /** Buffers to move instead of copying when a payload leaves the worker. */
 export function transferables(p: BlockPayload): ArrayBuffer[] {
-  const out: ArrayBuffer[] = [p.surface.buffer];
+  const out: ArrayBuffer[] = [p.surface.buffer, p.light.buffer];
   const mesh = (m: MeshData | null): void => {
     if (!m) return;
     out.push(m.position.buffer, m.normal.buffer, m.color.buffer, m.index.buffer);
@@ -76,10 +96,10 @@ export function transferables(p: BlockPayload): ArrayBuffer[] {
   for (const c of p.cells) {
     mesh(c.near);
     mesh(c.far);
-    if (c.trees) out.push(c.trees.items.buffer);
   }
   for (const t of p.trims) mesh(t);
-  for (const b of p.props) out.push(b.items.buffer);
+  for (const k of p.kerbs) mesh(k);
+  for (const b of p.props) out.push(b.items.buffer, b.starts.buffer);
   for (const c of p.colliders) out.push(c.vertices.buffer, c.indices.buffer);
   return out;
 }

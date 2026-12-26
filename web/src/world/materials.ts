@@ -1,9 +1,12 @@
 import type { IUniform, Material } from 'three';
 import {
-  Color, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, RGBAIntegerFormat, RepeatWrapping,
-  UnsignedByteType, Vector3,
+  Color, CustomBlending, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, OneFactor, RGBAIntegerFormat, RepeatWrapping,
+  UnsignedByteType, Vector3, ZeroFactor,
 } from 'three';
 import { ACCENTS, FRAMES, LAYOUT_COUNT, PERIOD, TALL, Tile, layoutTable } from './build/facades';
+import { DITCH, Ground, PAVEMENT_WIDTH, RoadBed } from './build/ground';
+import { GroundLight, LIGHT_SPAN } from './groundLight';
+import { GroundLayer, SLABS, createGroundTexture } from './groundTextures';
 import { LAYERS, SIGN_COUNT, TILE_SIZE, WALL_GAIN, paintAtlas } from './facadeAtlas';
 
 /** Values shared by all world shaders, changed in place by the sky. */
@@ -19,14 +22,20 @@ export interface WorldUniforms {
 export interface WorldMaterials {
   readonly building: Material;
   readonly ground: Material;
+  /** The same for the bare ground under all blocks. The only flat thing that writes depth. */
+  readonly plain: Material;
   readonly asphalt: Material;
   readonly prop: Material;
+  readonly light: GroundLight;
   readonly uniforms: WorldUniforms;
   dispose(): void;
 }
 
 /** Drawing order of the flat layers. Everything else has 0 and is drawn later. */
 export const RenderOrder = { Sky: -10, Plain: -9, Ground: -8, Asphalt: -7, Markings: -6.5, Contact: -4 } as const;
+
+/** How much brighter than its own colour the ground is under a lamp. */
+const LAMP_GAIN = '4.2';
 
 const COMMON = /* glsl */ `
 uniform float uNight;
@@ -41,6 +50,10 @@ float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float noise3(vec3 p) {
+  float i = floor(p.y), f = p.y - i;
+  return mix(noise(p.xz + i * vec2(37.0, 17.0)), noise(p.xz + (i + 1.0) * vec2(37.0, 17.0)), f * f * (3.0 - 2.0 * f));
 }
 // How much of a pixel of width w lies between lo and hi, for p that repeats every 1.
 float band(float p, float lo, float hi, float w) {
@@ -112,64 +125,323 @@ if (code > -0.5) {
 diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(-0.4, 2.4, vWorld.y));
 `;
 
-/** Water has alpha 0. */
-const GROUND = /* glsl */ `
-float water = 1.0 - vColor.a;
-float grain = noise(vWorld.xz * 0.35) * 0.6 + noise(vWorld.xz * 0.045) * 0.7;
-diffuseColor.rgb *= mix(0.80 + 0.30 * grain, 1.0, water);
-float grazing = pow(1.0 - clamp(normalize(cameraPosition - vWorld).y, 0.0, 1.0), 4.0);
-totalEmissiveRadiance += uSky * (water * (0.08 + 0.6 * grazing));
-diffuseColor.rgb *= (1.0 - 0.6 * water * grazing) * (1.0 - 0.28 * uWet * (1.0 - water));
+/** Reading the ground tiles (groundTextures.ts) without the eye finding that they repeat, and street light on the ground. */
+const TILES = /* glsl */ `
+uniform highp sampler2DArray uTiles;
+uniform sampler2D uLamps;
+// Slope, shade around 1, extra. p in metres.
+vec4 tile(int layer, vec2 p, vec2 dx, vec2 dy) {
+  float size = layer == ${GroundLayer.Asphalt} || layer == ${GroundLayer.Concrete} ? 4.0 : layer == ${GroundLayer.Slabs} ? 3.2 : layer == ${GroundLayer.Soil} ? 3.5 : 2.4;
+  vec2 uv = p / size;
+  dx /= size;
+  dy /= size;
+  vec4 t;
+  if (layer == ${GroundLayer.Slabs}) {
+    // Joints have to stay in line, so here each slab gets its own shade instead.
+    t = textureGrad(uTiles, vec3(uv, float(layer)), dx, dy);
+    float far = smoothstep(0.02, 0.2, max(length(dx), length(dy)));
+    float own = hash(floor(uv * ${SLABS}.0) + 17.0);
+    t.b += (own - 0.5) * 0.16 * (1.0 - far) + (step(0.93, own) * -0.10) * (1.0 - far);
+  } else {
+    // Wide patches of the same tile, each moved by another distance, fade into each other.
+    // After "Texture repetition" by Inigo Quilez.
+    float k = noise(p * 0.11 + float(layer) * 9.0) * 8.0;
+    float i = floor(k), f = k - i;
+    vec4 a = textureGrad(uTiles, vec3(uv + sin(vec2(3.0, 7.0) * i), float(layer)), dx, dy);
+    vec4 b = textureGrad(uTiles, vec3(uv + sin(vec2(3.0, 7.0) * (i + 1.0)), float(layer)), dx, dy);
+    t = mix(a, b, smoothstep(0.2, 0.8, f - 0.2 * (a.b - b.b)));
+  }
+  return vec4(t.rg * 2.0 - 1.0, t.b * 2.0, t.a);
+}
+vec3 bumped(vec2 slope) {
+  return normalize((viewMatrix * vec4(slope.x, 1.0, slope.y, 0.0)).xyz);
+}
+// Lamps and shop windows. No light of three.js, only brighter ground (groundLight.ts).
+vec3 lampLight(vec2 at) {
+  float light = texture2D(uLamps, at / ${LIGHT_SPAN}.0).r;
+  return vec3(1.0, 0.68, 0.36) * light * uNight * ${LAMP_GAIN};
+}
 `;
 
-/** Lane markings. vDetail: metres to the right of the line, metres along, half width, code (build/markings.ts). */
+/** Everything flat but carriageways. vDetail and the code: see `Ground` in build/ground.ts. */
+const GROUND = /* glsl */ `
+int kind = int(vCode + 0.5);
+vec2 at = vWorld.xz;
+vec2 dx = dFdx(at), dy = dFdy(at);
+vec2 strip = vDetail.xy;
+vec2 sdx = dFdx(strip), sdy = dFdy(strip);
+float wide = noise(at * 0.045), middle = noise(at * 0.35);
+float alpha = 1.0;
+float water = 0.0;
+vec2 slope = vec2(0.0);
+vec3 color = diffuseColor.rgb;
+float d = abs(strip.x) - vDetail.z;
+float pixel = max(length(vec2(sdx.x, sdy.x)), 1e-4);
+
+if (kind == ${Ground.Soil}) {
+  vec4 t = tile(${GroundLayer.Soil}, at, dx, dy);
+  // Bare ground is never one colour: trodden places, gravel, and weeds where nobody walks.
+  float weeds = smoothstep(0.50, 0.72, noise(at * 0.06 + 31.0) * 0.7 + middle * 0.3);
+  vec3 earth = color * mix(vec3(0.80, 0.77, 0.74), vec3(1.06, 1.04, 1.0), wide) * (0.86 + 0.28 * middle);
+  earth = mix(earth, vec3(0.36, 0.34, 0.31), t.a * 0.45);
+  color = earth * t.b;
+  slope = t.rg;
+  if (weeds > 0.01) {
+    vec4 g = tile(${GroundLayer.Grass}, at, dx, dy);
+    float share = smoothstep(0.0, 0.25, weeds * 1.1 - 0.75 + g.a * 0.6);
+    color = mix(color, mix(vec3(0.24, 0.27, 0.10), vec3(0.36, 0.33, 0.17), middle) * g.b, share * 0.85);
+    slope = mix(slope, g.rg, share);
+  }
+  alpha = smoothstep(0.0, 0.3, 1.0 - vDetail.x - (1.0 - t.a) * 0.35 - 0.2 * middle * step(0.001, vDetail.x) + 0.3 * step(vDetail.x, 0.001));
+} else if (kind == ${Ground.Grass} || kind == ${Ground.Verge} || kind == ${Ground.VergeWithDitch}) {
+  vec4 g = tile(${GroundLayer.Grass}, at, dx, dy);
+  // Mown lawn with yellow and lush places.
+  color *= mix(mix(vec3(1.25, 1.08, 0.75), vec3(0.78, 0.92, 0.80), wide), vec3(1.0), 0.35) * (0.82 + 0.36 * middle) * g.b;
+  slope = g.rg;
+  // Worn places show the soil.
+  float worn = smoothstep(0.62, 0.9, noise(at * 0.13 + 7.0) * 0.75 + noise(at * 0.9) * 0.35 - g.a * 0.25);
+  float edge = vDetail.x;
+  if (kind != ${Ground.Grass}) {
+    worn = max(worn, smoothstep(0.45, 0.7, noise(at * 0.08 + 3.0) + 0.25 * middle - g.a * 0.2));
+    edge = smoothstep(3.6, 5.6, d);
+  }
+  if (worn > 0.01) {
+    vec4 t = tile(${GroundLayer.Soil}, at, dx, dy);
+    color = mix(color, vec3(0.40, 0.33, 0.23) * t.b * (0.8 + 0.4 * middle), worn);
+    slope = mix(slope, t.rg, worn);
+  }
+  // Tall blades reach farther than short ones.
+  alpha = 1.0 - smoothstep(-0.15, 0.15, edge * 1.3 - 0.15 - g.a * 0.75 - 0.25 * (middle - 0.5));
+  if (edge <= 0.0) alpha = 1.0;
+  if (kind == ${Ground.VergeWithDitch} && d < ${DITCH.to + 0.12}) {
+    // A concrete channel. It is painted, and its walls are found by following the view into it.
+    const float from = ${DITCH.from.toFixed(2)}, to = ${DITCH.to.toFixed(2)}, rim = 0.12;
+    vec4 c = tile(${GroundLayer.Concrete}, strip, sdx, sdy);
+    vec3 stone = vec3(0.44, 0.42, 0.38) * c.b * (0.8 + 0.3 * middle);
+    float open = clamp((d - from - rim) / pixel + 0.5, 0.0, 1.0) * clamp((to - rim - d) / pixel + 0.5, 0.0, 1.0);
+    // Slabs lead over it now and then.
+    float bridge = band(fract(strip.y / 23.0), 0.0, 0.07, max(length(vec2(sdx.y, sdy.y)), 1e-4) / 23.0);
+    open *= 1.0 - bridge;
+    vec3 inside = stone;
+    if (open > 0.0) {
+      // Which way the number d grows on the ground.
+      float det = dx.x * dy.y - dx.y * dy.x;
+      vec2 out2 = vec2(sdx.x * dy.y - sdy.x * dx.y, sdy.x * dx.x - sdx.x * dy.x) / (abs(det) < 1e-9 ? 1e-9 : det) * sign(strip.x);
+      vec3 ray = normalize(vWorld - cameraPosition);
+      float across = dot(ray.xz, out2), down = max(-ray.y, 0.02);
+      const float depth = 0.42, level = 0.30;
+      float x0 = d - from - rim, room = to - from - 2.0 * rim;
+      float end = across > 0.0 ? (room - x0) / max(across, 1e-3) : x0 / max(-across, 1e-3);
+      float sink = min(end * down, level);
+      bool isWater = end * down > level;
+      inside = isWater ? vec3(0.055, 0.06, 0.04) : stone * mix(0.5, 0.12, min(1.0, sink / level * 1.3));
+      if (isWater) {
+        float ripple = noise(vec2(strip.y * 3.0, d * 9.0));
+        totalEmissiveRadiance += uSky * open * (0.10 + 0.12 * ripple);
+      }
+    }
+    float channel = clamp((d - from) / pixel + 0.5, 0.0, 1.0) * clamp((to - d) / pixel + 0.5, 0.0, 1.0);
+    color = mix(color, mix(stone, inside, open), channel);
+    slope = mix(slope, c.rg * 0.5, channel);
+    alpha = 1.0;
+  }
+} else if (kind == ${Ground.Slabs} || kind == ${Ground.Pavement} || kind == ${Ground.Path}) {
+  bool isStrip = kind != ${Ground.Slabs};
+  vec4 t = isStrip ? tile(${GroundLayer.Slabs}, strip, sdx, sdy) : tile(${GroundLayer.Slabs}, at, dx, dy);
+  // Reddish and grey fields, and dirt that people carry around.
+  color *= mix(vec3(0.96, 0.93, 0.90), vec3(1.0, 1.0, 1.02), smoothstep(0.35, 0.65, noise(at * 0.03 + 11.0)));
+  color *= (0.80 + 0.22 * wide + 0.16 * middle) * t.b;
+  // Weeds and earth in the joints.
+  color = mix(color, vec3(0.20, 0.19, 0.12), t.a * 0.55 * smoothstep(0.35, 0.75, noise(at * 0.2 + 5.0)));
+  slope = t.rg * 0.7;
+  if (isStrip) {
+    float over = kind == ${Ground.Path} ? d : d - ${PAVEMENT_WIDTH.toFixed(2)};
+    if (kind == ${Ground.Pavement}) {
+      // A narrow border stone on the outer side.
+      float border = band(over, -0.14, 0.0, pixel);
+      color = mix(color, vec3(0.42, 0.40, 0.36) * t.b, border * 0.7);
+    }
+    // Earth lies on the edge.
+    float dirt = smoothstep(-0.55, 0.05, over + (middle - 0.5) * 0.7);
+    color = mix(color, vec3(0.44, 0.38, 0.27) * t.b, dirt * 0.55);
+    if (kind == ${Ground.Path}) alpha = 1.0 - smoothstep(-0.14, 0.0, over + 0.12 * (noise(at * 3.0) - 0.4));
+  }
+} else if (kind == ${Ground.Kerb}) {
+  vec4 c = tile(${GroundLayer.Concrete}, strip, sdx, sdy);
+  float joint = band(fract(strip.y), 0.0, 0.025, max(length(vec2(sdx.y, sdy.y)), 1e-4));
+  color *= (0.75 + 0.35 * middle) * c.b * (1.0 - 0.45 * joint);
+} else if (kind == ${Ground.Asphalt} || kind == ${Ground.Court} || kind == ${Ground.Concrete}) {
+  int layer = kind == ${Ground.Concrete} ? ${GroundLayer.Concrete} : ${GroundLayer.Asphalt};
+  vec4 t = tile(layer, at, dx, dy);
+  color *= (0.80 + 0.25 * wide + 0.18 * middle) * mix(1.0, t.b, kind == ${Ground.Court} ? 0.4 : 0.8);
+  float cracked = t.a * smoothstep(0.55, 0.75, noise(at * 0.09)) * (kind == ${Ground.Court} ? 0.3 : 1.0);
+  color *= 1.0 - 0.6 * cracked;
+  slope = t.rg * 0.5;
+} else {
+  water = 1.0;
+}
+diffuseColor.rgb = color;
+diffuseColor.a = alpha;
+if (kind != ${Ground.Kerb}) normal = bumped(slope * (1.0 - water));
+vec3 eye = normalize(cameraPosition - vWorld);
+float grazing = pow(1.0 - clamp(eye.y, 0.0, 1.0), 4.0);
+if (water > 0.0) {
+  float ripple = noise(at * 1.7) * 0.6 + noise(at * 4.1) * 0.4;
+  totalEmissiveRadiance += uSky * (0.06 + 0.06 * ripple + 0.6 * grazing);
+  diffuseColor.rgb *= (0.9 + 0.2 * wide) * (1.0 - 0.6 * grazing);
+}
+diffuseColor.rgb *= 1.0 - 0.28 * uWet * (1.0 - water);
+totalEmissiveRadiance += diffuseColor.rgb * lampLight(at) * (1.0 - water);
+`;
+
+/**
+ * Carriageways, and in another mesh the lines on them. vDetail: metres to the right of the middle, metres along, half
+ * the width. The code: `roadCode` in build/ground.ts.
+ */
 const ASPHALT = /* glsl */ `
-diffuseColor.rgb *= 0.88 + 0.16 * noise(vWorld.xz * 0.6) + 0.10 * noise(vWorld.xz * 0.06);
+vec2 at = vWorld.xz;
+vec2 dx = dFdx(at), dy = dFdy(at);
 vec2 size = max(fwidth(vDetail.xy), 1e-4);
-float code = floor(vDetail.w + 0.5);
-float style = floor(code / 16.0);
-if (style > 0.5) {
-  float across = vDetail.x;
-  float paint = 0.0;
-  vec3 paintColor = vec3(0.72, 0.72, 0.69);
-  if (style < 1.5) {
-    paint = line(across, 0.07, size.x);
-  } else if (style < 2.5) {
-    paint = line(abs(across) - 0.16, 0.07, size.x);
-  } else if (style < 3.5) {
-    paint = line(across, 0.07, size.x) * band(fract(vDetail.y / 9.0), 0.333, 0.667, size.y / 9.0);
-  } else if (style < 5.5) {
+float code = floor(vCode + 0.5);
+float lanes = mod(code, 16.0);
+float style = mod(floor(code / 16.0), 8.0);
+int bed = int(mod(floor(code / 128.0), 8.0));
+float seed = floor(code / 1024.0);
+bool isLine = style > 0.5 && (style < 3.5 || style > 5.5);
+float across = vDetail.x;
+float alpha = 1.0;
+vec2 slope = vec2(0.0);
+
+if (isLine) {
+  float paint;
+  if (style < 1.5) paint = line(across, 0.07, size.x);
+  else if (style < 2.5) paint = line(abs(across) - 0.16, 0.07, size.x);
+  else if (style < 3.5) paint = line(across, 0.07, size.x) * band(fract(vDetail.y / 9.0), 0.333, 0.667, size.y / 9.0);
+  else paint = band(fract(across), 0.25, 0.75, size.x);
+  vec4 t = tile(${GroundLayer.Asphalt}, at, dx, dy);
+  // Tyres have rubbed it off the higher stones.
+  float worn = smoothstep(0.35, 0.8, noise(at * 0.5) * 0.6 + noise(at * 2.3) * 0.4) * 0.5;
+  diffuseColor.rgb = vec3(0.70, 0.70, 0.67) * (0.85 + 0.15 * t.b);
+  alpha = paint * clamp(0.92 - worn * (0.35 + 0.8 * (t.b - 0.85)), 0.0, 1.0);
+  slope = t.rg * 0.3;
+} else if (bed == ${RoadBed.Asphalt}) {
+  vec4 t = tile(${GroundLayer.Asphalt}, at, dx, dy);
+  float wide = noise(at * 0.06 + seed), middle = noise(at * 0.6);
+  vec3 color = diffuseColor.rgb * (0.80 + 0.16 * middle + 0.22 * wide) * t.b;
+  float cracked = t.a * smoothstep(0.66, 0.84, noise(at * 0.075 + 3.0));
+  slope = t.rg * 0.5;
+  float half2 = vDetail.z;
+  if (lanes > 0.5 && half2 > 1.2) {
+    float width = 2.0 * half2 / lanes;
+    float lane = (across + half2) / width;
+    float inLane = (fract(lane) - 0.5) * width;
+    // Two dark tracks in each lane, and a little oil between them.
+    float track = abs(abs(inLane) - 0.78);
+    float used = 0.6 + 0.8 * noise(vec2(vDetail.y * 0.05, floor(lane) * 7.0 + seed));
+    color *= 1.0 - (0.15 * exp(-track * track * 18.0) + 0.07 * exp(-inLane * inLane * 9.0)) * used;
+    // Mended places: darker, smooth, with a seam of tar around.
+    vec2 cell = vec2(floor(lane), floor(vDetail.y / 13.0));
+    vec2 pick = cell * vec2(1.7, 1.0) + seed * 3.1;
+    float chance = hash(pick);
+    if (chance < 0.13) {
+      vec2 reach = vec2(0.55 + 0.45 * hash(pick + 1.0), 0.8 + 2.2 * hash(pick + 2.0));
+      reach.x = min(reach.x, width * 0.42);
+      vec2 middle2 = vec2((hash(pick + 3.0) - 0.5) * (width - 2.0 * reach.x) * 0.8, 6.5 + (hash(pick + 4.0) - 0.5) * 5.0);
+      vec2 q = abs(vec2(inLane, mod(vDetail.y, 13.0)) - middle2) - reach;
+      float outside = max(q.x, q.y) + (noise(at * 3.0) - 0.5) * 0.07;
+      float w = max(size.x, size.y);
+      float inside = clamp(0.5 - outside / w, 0.0, 1.0);
+      float seam = line(outside, 0.03, w);
+      color = mix(color, diffuseColor.rgb * (chance < 0.05 ? 1.12 : 0.70) * (0.9 + 0.2 * middle) * mix(1.0, t.b, 0.6), inside * 0.85);
+      color *= 1.0 - 0.45 * seam;
+      cracked *= 1.0 - inside;
+    }
+    // Manholes.
+    vec2 spot = vec2(floor(lane), floor(vDetail.y / 41.0)) + seed * 1.3;
+    if (hash(spot + 9.0) < 0.42 / lanes + 0.06) {
+      vec2 q = vec2(inLane - (hash(spot + 5.0) - 0.5) * 1.1, mod(vDetail.y, 41.0) - 6.0 - 29.0 * hash(spot + 6.0));
+      float r = length(q), w = max(size.x, size.y);
+      float lid = clamp((0.33 - r) / w + 0.5, 0.0, 1.0);
+      float pattern = band(fract(q.x * 9.0), 0.2, 0.8, size.x * 9.0) * band(fract(q.y * 9.0), 0.2, 0.8, size.y * 9.0);
+      color = mix(color, vec3(0.085, 0.08, 0.075) * (0.7 + 0.7 * pattern), lid);
+      color *= 1.0 - 0.5 * line(r - 0.36, 0.035, w);
+      color = mix(color, diffuseColor.rgb * 1.25, 0.5 * clamp((0.52 - r) / w + 0.5, 0.0, 1.0) * clamp((r - 0.40) / w + 0.5, 0.0, 1.0));
+      cracked *= 1.0 - lid;
+    }
+  }
+  // Dust and sand collect along the kerb.
+  float side = smoothstep(half2 - 0.9, half2 - 0.05, abs(across) + (middle - 0.5) * 0.5) * step(1.2, half2);
+  color = mix(color, vec3(0.26, 0.23, 0.18) * t.b, side * 0.45);
+  diffuseColor.rgb = color * (1.0 - 0.5 * cracked);
+} else {
+  vec4 t = tile(${GroundLayer.Soil}, at, dx, dy);
+  float middle = noise(at * 0.4);
+  diffuseColor.rgb *= (0.78 + 0.3 * middle) * t.b;
+  if (bed == ${RoadBed.Gravel}) diffuseColor.rgb *= 0.75 + 0.6 * t.a;
+  // Ruts.
+  float rut = abs(abs(across) - 0.75);
+  if (bed == ${RoadBed.Dirt}) diffuseColor.rgb *= 1.0 - 0.14 * exp(-rut * rut * 9.0);
+  slope = t.rg;
+  alpha = 1.0 - smoothstep(vDetail.z - 0.5, vDetail.z, abs(across) + (noise(at * 1.7) - 0.5) * 0.7 + (0.5 - t.a) * 0.2);
+  if (style > 0.5) {
     if (style < 4.5) {
       float sleeper = band(fract(vDetail.y / 0.65), 0.0, 0.4, size.y / 0.65) * line(across, 1.3, size.x);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.10, 0.085), sleeper * 0.7);
     }
-    paintColor = vec3(0.30, 0.31, 0.33);
-    paint = line(abs(across) - 0.76, 0.05, size.x);
-  } else {
-    paint = band(fract(across), 0.25, 0.75, size.x);
   }
-  diffuseColor.rgb = mix(diffuseColor.rgb, paintColor, paint * 0.85);
 }
+if (style > 3.5 && style < 5.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.31, 0.33), line(abs(across) - 0.76, 0.05, size.x) * 0.85);
+diffuseColor.a = alpha;
+normal = bumped(slope);
 if (uWet > 0.0) {
   // A film of water everywhere and puddles in the low places. They reflect the sky colour, not the scene.
   float hollow = noise(vWorld.xz * 0.11) * 0.65 + noise(vWorld.xz * 0.43) * 0.35;
   float puddle = smoothstep(0.76 - 0.26 * uWet, 0.92 - 0.26 * uWet, hollow) * smoothstep(0.1, 0.5, uWet);
   float fresnel = 0.04 + 0.7 * pow(1.0 - clamp(normalize(cameraPosition - vWorld).y, 0.0, 1.0), 4.0);
   float mirror = fresnel * mix(0.35 * uWet, 1.0, puddle);
+  normal = normalize(mix(normal, bumped(vec2(0.0)), puddle));
   diffuseColor.rgb *= (1.0 - 0.45 * uWet) * (1.0 - 0.35 * puddle) * (1.0 - mirror);
-  totalEmissiveRadiance += uSky * mirror;
+  totalEmissiveRadiance += (uSky + lampLight(at) * 0.35) * mirror;
 }
+// Smooth from tyres, so more of the light comes back than from paving.
+totalEmissiveRadiance += diffuseColor.rgb * lampLight(at) * 1.6;
 `;
 
-/** Alpha 0 marks parts that shine at night. */
+/** Alpha 0 marks parts that shine at night, half marks leaves, which differ from tree to tree. */
 const PROP = /* glsl */ `
-totalEmissiveRadiance += diffuseColor.rgb * ((1.0 - vColor.a) * uNight * 1.6);
+if (vColor.a < 0.25) totalEmissiveRadiance += diffuseColor.rgb * uNight * 1.6;
+bool isLeaf = vColor.a > 0.25 && vColor.a < 0.75;
+diffuseColor.a = 1.0;
+if (isLeaf) {
+  // Clumps of leaves, dark between them, and a ragged outline where the crown turns away.
+  float far = length(cameraPosition - vWorld);
+  float clumps = noise3(vWorld * 1.9) * 0.45 + noise3(vWorld.zxy * 5.7) * 0.55;
+  clumps = smoothstep(0.22, 0.78, clumps);
+  float close = 1.0 - smoothstep(40.0, 110.0, far);
+  float facing = abs(dot(normal, normalize(vViewPosition)));
+  if (facing < 0.55 * (1.0 - clumps) * close) discard;
+  diffuseColor.rgb *= mix(1.0, 0.42 + 1.15 * clumps, 0.35 + 0.65 * close);
+  normal = normalize(normal + (viewMatrix * vec4(clumps - 0.5, 0.0, 0.5 - clumps, 0.0)).xyz * 0.9 * close);
+  // At night the glow of the city hardly reaches them.
+  diffuseColor.rgb *= 1.0 - 0.5 * uNight;
+}
+`;
+const PROP_VERTEX = /* glsl */ `
+#ifdef USE_INSTANCING
+if (color.a > 0.25 && color.a < 0.75) {
+  float own = fract(sin(dot(floor(instanceMatrix[3].xz * 8.0), vec2(12.9898, 78.233))) * 43758.5453);
+  vColor.rgb *= mix(vec3(0.80, 0.86, 0.80), vec3(1.16, 1.06, 0.92), own);
+}
+#endif
 `;
 
 /** What a vertex carries to the fragment shader: names of varyings, filled from `detail`. */
 const INPUTS = {
-  none: { declare: '', attribute: '', fill: '' },
-  detail: { declare: 'varying vec4 vDetail;', attribute: 'attribute vec4 detail;', fill: 'vDetail = detail;' },
+  prop: { declare: '', attribute: '', fill: PROP_VERTEX },
+  flat: {
+    declare: 'varying vec3 vDetail;\nflat varying float vCode;', attribute: 'attribute vec4 detail;',
+    fill: 'vDetail = detail.xyz;\nvCode = detail.w;',
+  },
   // Codes are the same on a whole wall. Interpolation would only add errors.
   wall: {
     declare: 'varying vec2 vDetail;\nflat varying vec2 vWall;', attribute: 'attribute vec4 detail;',
@@ -199,7 +471,7 @@ function lambert(uniforms: Record<string, IUniform>, key: string, fragment: stri
         `#include <fog_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\n${fill}`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${varyings}${COMMON}${input === 'wall' ? WALL_UNIFORMS : ''}`)
+      .replace('#include <common>', `#include <common>\n${varyings}${COMMON}${input === 'wall' ? WALL_UNIFORMS : input === 'flat' ? TILES : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${fragment}`);
   };
   material.customProgramCacheKey = () => `world-${key}`;
@@ -229,17 +501,25 @@ export function createMaterials(): WorldMaterials {
     uAtlas: { value: facades.atlas }, uLayout: { value: facades.layout }, uAccents: linear(ACCENTS), uFrames: linear(FRAMES),
   };
   const building = lambert({ ...uniforms, ...walls }, 'building', FACADE, 'wall');
-  const ground = lambert({ ...uniforms }, 'ground', GROUND, 'none');
-  const asphalt = lambert({ ...uniforms }, 'asphalt', ASPHALT, 'detail');
-  const prop = lambert({ ...uniforms }, 'prop', PROP, 'none');
+  const tiles = createGroundTexture();
+  const light = new GroundLight();
+  const flat = { ...uniforms, uTiles: { value: tiles }, uLamps: { value: light.texture } };
+  const ground = lambert(flat, 'ground', GROUND, 'flat');
+  const plain = lambert(flat, 'ground', GROUND, 'flat');
+  const asphalt = lambert(flat, 'asphalt', ASPHALT, 'flat');
+  const prop = lambert({ ...uniforms }, 'prop', PROP, 'prop');
   // The flat layers share one plane. They are painted one over another before anything that stands on
   // them, which needs no depth and cannot flicker at a distance.
   for (const m of [ground, asphalt]) {
     m.depthTest = false;
     m.depthWrite = false;
+    // Soft edges. `transparent` would move them behind everything that stands on the ground.
+    m.blending = CustomBlending;
+    m.blendSrcAlpha = ZeroFactor;
+    m.blendDstAlpha = OneFactor;
   }
-  const all = [building, ground, asphalt, prop, facades.atlas, facades.layout];
-  return { building, ground, asphalt, prop, uniforms, dispose: () => all.forEach((m) => m.dispose()) };
+  const all = [building, ground, plain, asphalt, prop, facades.atlas, facades.layout, tiles, light];
+  return { building, ground, plain, asphalt, prop, light, uniforms, dispose: () => all.forEach((m) => m.dispose()) };
 }
 
 export const UP = new Vector3(0, 1, 0);

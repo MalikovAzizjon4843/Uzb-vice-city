@@ -4,7 +4,8 @@ import type { ManifestBlock } from '../contracts/manifest';
 import { blockUrl } from '../contracts/manifest';
 import type { CreateWorld, LoadedBlock, RoadHit } from '../contracts/world';
 import { Surface, blockKey } from '../contracts/world';
-import { addColliders } from './blockColliders';
+import type { TreeCollider } from './blockColliders';
+import { addColliders, thinTrees } from './blockColliders';
 import { createBlockLoader } from './blockLoader';
 import { BlockStreamer, blockDistance } from './blockStreamer';
 import { BlockView } from './blockView';
@@ -13,6 +14,7 @@ import { SURFACE_SIZE } from './build/payload';
 import { wrapHours } from './daylight';
 import { loadManifest } from './loadManifest';
 import { createMaterials } from './materials';
+import { PropField } from './propField';
 import { createPropGeometries } from './propGeometry';
 import { RoadIndex } from './roadIndex';
 import { createSky } from './sky';
@@ -28,10 +30,12 @@ interface Installed extends LoadedBlock {
   readonly colliders: readonly Collider[];
   readonly index: RoadIndex;
   readonly surface: Uint8Array;
+  readonly light: Uint8Array<ArrayBuffer>;
+  readonly trees: readonly TreeCollider[];
 }
 
 export const createWorld: CreateWorld = async (ctx) => {
-  const { scene, city, debug, rapier, physics, weather } = ctx;
+  const { scene, city, debug, rapier, physics, weather, quality } = ctx;
   const manifest = await loadManifest(city.id);
   const projection = createProjection(city.center);
   const spawns = manifest?.spawns.length
@@ -39,12 +43,14 @@ export const createWorld: CreateWorld = async (ctx) => {
     : city.spawns.map((s) => ({ id: s.id, name: s.name, heading: 0, ...projection.toWorld(s) }));
 
   const materials = createMaterials();
-  const props = createPropGeometries();
-  const sky = createSky(ctx, materials.uniforms);
+  const models = createPropGeometries();
+  const field = new PropField(scene, materials, models);
+  const sky = createSky(ctx, materials);
   const loader = createBlockLoader();
   const listeners = new Set<() => void>();
   const focus = { x: spawns[0]!.x, z: spawns[0]!.z };
   let timeOfDay = START_HOUR;
+  let treeShare = quality.trees;
   sky.setConditions(timeOfDay, weather);
 
   const removeColliders = (colliders: readonly Collider[]): void => {
@@ -53,17 +59,22 @@ export const createWorld: CreateWorld = async (ctx) => {
 
   function* install(payload: BlockPayload): Generator<void, Installed> {
     const colliders: Collider[] = [];
+    const trees: TreeCollider[] = [];
     let view: BlockView | null = null;
     let done = false;
     try {
-      yield* addColliders(rapier, physics, payload, colliders);
-      view = new BlockView(payload, { scene, materials, props });
+      yield* addColliders(rapier, physics, payload, colliders, trees);
+      thinTrees(trees, treeShare);
+      view = new BlockView(payload, { scene, materials });
       yield;
       const index = new RoadIndex(payload, payload.roads);
       view.update(focus.x, focus.z);
       view.show();
+      field.add(view, payload, payload.props);
+      materials.light.add(payload, streamer.views.values());
       done = true;
-      return { bx: payload.bx, bz: payload.bz, roads: payload.roads, points: payload.points, view, colliders, index, surface: payload.surface };
+      const { bx, bz, roads, points, surface, light } = payload;
+      return { bx, bz, roads, points, view, colliders, index, surface, light, trees };
     } finally {
       if (!done) {
         view?.dispose();
@@ -77,6 +88,7 @@ export const createWorld: CreateWorld = async (ctx) => {
     load: (block) => loader.load(blockUrl(import.meta.env.BASE_URL, city.id, block)),
     install,
     remove(block) {
+      field.remove(block.view);
       block.view.dispose();
       removeColliders(block.colliders);
     },
@@ -132,6 +144,12 @@ export const createWorld: CreateWorld = async (ctx) => {
       sky.setConditions(timeOfDay, weather);
       streamer.pump(INSTALL_BUDGET_MS);
       for (const { view } of streamer.views.values()) view.update(focus.x, focus.z);
+      if (treeShare !== quality.trees) {
+        treeShare = quality.trees;
+        for (const { trees } of streamer.views.values()) thinTrees(trees, treeShare);
+      }
+      field.update(ctx.camera, focus.x, focus.z, { trees: treeShare, distance: quality.propDistance, shadows: quality.propShadows });
+      sky.setShadows(quality.shadowMap, quality.shadowRadius);
       if (debug.enabled) {
         const minutes = Math.floor(timeOfDay * 60);
         debug.set('Time', `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`);
@@ -142,7 +160,8 @@ export const createWorld: CreateWorld = async (ctx) => {
       streamer.dispose();
       loader.dispose();
       sky.dispose();
-      props.dispose();
+      field.dispose();
+      models.dispose();
       materials.dispose();
     },
   };

@@ -158,18 +158,35 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   `core/quality.ts` writes it, from the menu or, on "auto", from the frame time: down within about 5 s when a picture
   takes longer than 22 ms, up after 9 s of smooth ones. A level that was too slow is not tried again for a minute, then two.
 - World loads blocks within 900 m of the focus and frees them beyond 1100 m. Fog ends at `weather.visibility`,
-  900 m at most, so nothing appears in the open. Cells of 256 m within 260 m of the focus show detailed meshes, the rest simple ones.
+  900 m at most, so nothing appears in the open. Cells of 256 m within 260 m of the focus show detailed buildings, the rest simple ones.
 - After `loadAround` that place stays loaded for 5 s even if the focus is elsewhere, so load first and then
   move the player. It rejects when a block still fails after three attempts.
 - A game day takes 24 minutes and starts at 10:00. `setTimeOfDay` jumps, and time goes on from there.
 - Ground, roads and water have no depth of their own. They are painted at y = 0 in `renderOrder` -10 to -6.5,
   so keep these numbers free, and draw decals on the road with a higher one. Traffic paints at -6, the taxi's
   stop ring at -5, the dark patches under cars and people (`world/contactShadow.ts`) at -4.
+- The ground is painted by two shaders in `world/materials.ts` from one array of five small tiles that code paints
+  (`world/groundTextures.ts`): asphalt, slabs, concrete, soil, grass. Each vertex says what it is (`Ground` and `roadCode` in
+  `world/build/ground.ts`) and how far it is from the middle of its road, so kerbs, ditches, patches, cracks, manholes and
+  tyre tracks need no geometry. These layers blend with what is below them, which gives grass a soft edge.
+- Order in the ground mesh: areas, verge with ditch, pavement, footpaths, medians, kerb. Kerbs come last so that only
+  carriageways interrupt them. Within 90 m kerb stones also rise 13 cm (`world/build/kerbs.ts`). They have no colliders.
+- Ditches are only painted: a car rolls over them.
+- The strip between two one-way carriageways of one street is found by `world/build/medians.ts` and gets grass, with trees
+  from 3 m width and a fence below. Nobody walks there.
+- Lamps, street trees, benches and fences are not in the map. `world/build/streetside.ts` places them along streets, never on a
+  carriageway, in a building, in water or within 5 m of a block border, behind which it cannot see the streets.
+- Trees, lamps and everything else that stands around are one instanced mesh for each model and level of detail for the whole city
+  (`world/propField.ts`), filled from cells of 64 m that are in view. On lower levels of quality some trees are left out, in
+  the picture and in the physics alike (`keptOf`).
+- Street lamps and shop windows are not lights of three.js. Each block brings a picture of the light on its ground, 2 m per
+  texel (`world/build/lightTile.ts`), and `world/groundLight.ts` puts them together into one texture that the ground shaders
+  read. Cars, people and walls are not lit by it.
 - Road markings are lines of their own (`world/build/markings.ts`) above all carriageways, never part of the road below.
   A line ends where it would run into another street, dashes are never cut, and lane lines leave room for crossings and
   stop lines. A block does not know the streets of the next one, so a line may run into a street right behind a border.
-- World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`. There are two maps of 2048
-  texels: a sharp one (3 cm) for about the first 27 m in front of the camera and a wide one (18 cm) up to about 150 m
+- World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`. There are two maps, on the
+  highest level of 2048 texels: a sharp one (3 cm) for about the first 27 m in front of the camera and a wide one (18 cm) up to about 150 m
   (`world/sunShadow.ts`). Whatever casts a shadow near the car is therefore drawn up to three times per frame.
 - Facades are painted, not built. A wall is a grid of bays and floors; `world/build/facades.ts` picks a design from the
   kind, floors and area of the building and says which tile stands in each bay, and the shader (`world/materials.ts`) reads

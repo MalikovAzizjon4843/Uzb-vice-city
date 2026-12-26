@@ -17,6 +17,9 @@ those buildings always get an estimate.
 
 All facades, ornaments and shop signs are painted by `web/src/world/facadeAtlas.ts`. The signs only say what a shop sells.
 
+The ground tiles (asphalt, slabs, concrete, soil, grass) are painted by `web/src/world/groundTextures.ts`, and trees, lamps,
+benches, fences and bus stops are built by `web/src/world/propGeometry.ts`. No outside textures or models.
+
 All sounds are computed by `web/src/audio/samples.ts`. No recordings are used.
 
 ## Libraries that only the tools use

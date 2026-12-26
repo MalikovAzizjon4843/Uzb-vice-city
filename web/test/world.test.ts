@@ -8,7 +8,8 @@ import {
 } from '../src/contracts';
 import type { Rapier } from '../src/contracts';
 import { createPhysicsWorld, loadRapier } from '../src/core/physics';
-import { addColliders } from '../src/world/blockColliders';
+import type { TreeCollider } from '../src/world/blockColliders';
+import { addColliders, thinTrees } from '../src/world/blockColliders';
 import { BlockStreamer, LOAD_DISTANCE, UNLOAD_DISTANCE } from '../src/world/blockStreamer';
 import { buildBlock } from '../src/world/build/buildBlock';
 import type { Look } from '../src/world/build/facades';
@@ -17,8 +18,13 @@ import { LAYERS, TILE_SIZE, paintAtlas } from '../src/world/facadeAtlas';
 import type { PaintedLine } from '../src/world/build/markings';
 import { DASH_PERIOD, Marking, planMarkings } from '../src/world/build/markings';
 import type { MeshData } from '../src/world/build/payload';
-import { PropKind, SURFACE_SIZE, transferables } from '../src/world/build/payload';
+import { PropKind, SURFACE_SIZE, isTree, keptOf, transferables } from '../src/world/build/payload';
 import { rasterize, simplifyRing, triangulate } from '../src/world/build/polygon';
+import { Ground, KERB_WIDTH } from '../src/world/build/ground';
+import { LIGHT_CELL, LIGHT_MARGIN, LIGHT_SIZE } from '../src/world/build/lightTile';
+import { planMedians } from '../src/world/build/medians';
+import { GroundLight } from '../src/world/groundLight';
+import { GROUND_TILE, paintGround } from '../src/world/groundTextures';
 import { moveOffRoads } from '../src/world/build/props';
 import { daylightAt, wrapHours } from '../src/world/daylight';
 import { RoadIndex } from '../src/world/roadIndex';
@@ -148,15 +154,20 @@ describe('block building', () => {
     const { props } = buildBlock(
       block({ roads, points: [{ kind: PointKind.StreetLamp, x: 200, z: 200, heading: 0, node: 1 }] }),
     );
-    expect(props[0]!.kind).toBe(PropKind.StreetLamp);
-    const [x, z] = props[0]!.items;
-    expect(Math.abs(x! - 200)).toBeGreaterThan(6.9);
-    expect(Math.abs(z! - 200)).toBeGreaterThan(6.9);
+    const { items } = props.find((p) => p.kind === PropKind.StreetLamp)!;
+    const lamps = Array.from({ length: items.length / 4 }, (_, i) => [
+      Math.abs(items[i * 4]! - 200), Math.abs(items[i * 4 + 1]! - 200),
+    ] as const);
+    for (const [dx, dz] of lamps) expect(Math.min(dx, dz)).toBeGreaterThan(6);
+    // The one on the map stood in the middle of the junction. The others are placed along the streets.
+    const [dx, dz] = lamps.reduce((a, b) => (Math.hypot(...a) < Math.hypot(...b) ? a : b));
+    expect(Math.min(dx, dz)).toBeGreaterThan(6.9);
+    expect(Math.hypot(dx, dz)).toBeLessThan(15);
     expect(moveOffRoads(roads, 50, 50)).toEqual({ x: 50, z: 50 });
   });
 
   it('plants no tree on a road, in water or in a building', () => {
-    const { cells, surface } = buildBlock(
+    const { props, surface } = buildBlock(
       block({
         roads: [road([0, 100, 512, 100])],
         areas: [
@@ -166,11 +177,11 @@ describe('block building', () => {
         buildings: [building({ rings: [rect(20, 20, 70, 70)] })],
       }),
     );
-    const trees = [...cells[0]!.trees!.items];
+    const trees = props.filter((p) => isTree(p.kind)).flatMap((p) => [...p.items]);
     expect(trees.length / 4).toBeGreaterThan(100);
     for (let i = 0; i < trees.length; i += 4) {
       const x = trees[i]!, z = trees[i + 1]!;
-      expect(surface[Math.floor(z) * SURFACE_SIZE + Math.floor(x)]).toBe(Surface.Grass);
+      expect([Surface.Grass, Surface.Ground]).toContain(surface[Math.floor(z) * SURFACE_SIZE + Math.floor(x)]);
       expect(x > 20 && x < 70 && z > 20 && z < 70).toBe(false);
     }
   });
@@ -221,7 +232,7 @@ describe('block building', () => {
     const dir = `${cities}${id}/blocks/`;
     for (const file of readdirSync(dir)) {
       const payload = buildBlock(decodeBlock(new Uint8Array(readFileSync(dir + file))));
-      const meshes = [payload.ground, payload.asphalt, payload.markings, ...payload.cells.flatMap((c) => [c.near, c.far])];
+      const meshes = [payload.ground, payload.asphalt, payload.markings, ...payload.kerbs, ...payload.cells.flatMap((c) => [c.near, c.far])];
       for (const m of meshes) {
         if (!m) continue;
         expect(m.position.some((v) => !Number.isFinite(v))).toBe(false);
@@ -275,7 +286,7 @@ describe('lane markings', () => {
     }
     // The round end of a road once covered the lines of the next one, so no carriageway may carry any.
     const { asphalt, markings } = buildBlock(block({ roads: fork }));
-    const codes = (mesh: MeshData): number[] => [...mesh.detail!].filter((_, i) => i % 4 === 3).map((c) => Math.floor(c / 16));
+    const codes = (mesh: MeshData): number[] => [...mesh.detail!].filter((_, i) => i % 4 === 3).map((c) => Math.floor(c / 16) % 8);
     expect(new Set(codes(asphalt!))).toEqual(new Set([Marking.None]));
     expect(codes(markings!)).not.toContain(Marking.None);
   });
@@ -314,6 +325,139 @@ describe('lane markings', () => {
       expect(scraps).toEqual([]);
     },
   );
+});
+
+describe('street side', () => {
+  const lightAt = (light: Uint8Array, x: number, z: number): number =>
+    light[(Math.floor(z / LIGHT_CELL) + LIGHT_MARGIN) * LIGHT_SIZE + Math.floor(x / LIGHT_CELL) + LIGHT_MARGIN]!;
+  const of = (payload: ReturnType<typeof buildBlock>, kind: number): number[][] => {
+    const items = payload.props.find((p) => p.kind === kind)?.items ?? new Float32Array();
+    return Array.from({ length: items.length / 4 }, (_, i) => [...items.subarray(i * 4, i * 4 + 4)]);
+  };
+  const divided = [
+    road([20, 200, 490, 200], { oneway: true, lanes: 2, width: 7 }), road([490, 185, 20, 185], { oneway: true, lanes: 2, width: 7 }),
+  ];
+
+  it('lights a street with lamps that hang over it, and shines on the ground below', () => {
+    const payload = buildBlock(block({ roads: [road([20, 200, 490, 200])] }));
+    const lamps = of(payload, PropKind.StreetLamp);
+    expect(lamps.length).toBeGreaterThan(20);
+    for (const [x, z, yaw] of lamps as [number, number, number][]) {
+      expect(Math.abs(z - 200)).toBeCloseTo(6.55);
+      // The front looks at the middle of the road.
+      expect(Math.sign(-Math.cos(yaw))).toBe(Math.sign(200 - z));
+      expect(lightAt(payload.light, x, z)).toBeGreaterThan(120);
+    }
+    expect(lightAt(payload.light, 250, 300)).toBe(0);
+  });
+
+  it('shines out of shops only on the side of their windows', () => {
+    const shop = building({ kind: BuildingKind.Retail, height: 4, rings: [rect(100, 100, 130, 120)] });
+    const { light } = buildBlock(block({ buildings: [shop], roads: [road([20, 140, 200, 140], { class: RoadClass.Service })] }));
+    expect(lightAt(light, 115, 122)).toBeGreaterThan(40);
+    expect(lightAt(light, 115, 95)).toBe(0);
+  });
+
+  it('puts grass between two carriageways of one street, once a fence, and nothing across a junction', () => {
+    const strips = planMedians(divided);
+    expect(strips.map((s) => s.owner)).toEqual([true, false]);
+    for (const s of strips) for (const { gap } of s.samples) expect(gap).toBeCloseTo(8);
+    const cross = road([250, 0, 250, 400]);
+    const cut = planMedians([...divided, cross])[0]!;
+    expect(cut.samples.at(-1)!.s).toBeLessThan(230 - 5);
+    expect(planMedians([divided[0]!, road([20, 185, 490, 185], { oneway: true, width: 7 })])).toEqual([]);
+    // A narrow one has a fence in the middle, which stands there only once.
+    const narrow = [divided[0]!, road([490, 191, 20, 191], { oneway: true, lanes: 2, width: 7 })];
+    const fences = of(buildBlock(block({ roads: narrow })), PropKind.Fence);
+    expect(fences.length).toBeGreaterThan(150);
+    expect(new Set(fences.map(([x]) => x!.toFixed(1))).size).toBe(fences.length);
+    for (const [, z] of fences) expect(z).toBeCloseTo(195.5);
+  });
+
+  it('has a kerb on both sides that stops at side streets and crossings', () => {
+    const main = road([20, 200, 220, 200], { endNode: 1 }), side = road([220, 200, 220, 300], { startNode: 1 });
+    const kerbs = (roads: Road[], points: BlockData['points'] = []): number[] =>
+      buildBlock(block({ roads, points })).kerbs.flatMap((m) => (m ? [...m.position].filter((_, i, p) => i % 3 === 0 && Math.abs(p[i + 2]! - 206.1) < 0.2) : []));
+    const plain = kerbs([main]);
+    expect([Math.min(...plain), Math.max(...plain)]).toEqual([20, 220]);
+    expect(Math.max(...kerbs([main, side]))).toBeLessThanOrEqual(220 - 6 + 0.1);
+    const crossed = kerbs([main], [{ kind: PointKind.Crossing, x: 100, z: 200, heading: 0, node: 5 }]);
+    expect(crossed.filter((x) => x > 98.5 && x < 101.5)).toEqual([]);
+  });
+
+  it('fades the edge of grass outwards only', () => {
+    const { ground } = buildBlock(block({ areas: [{ kind: AreaKind.Grass, name: '', rings: [rect(100, 100, 150, 150)] }] }));
+    const { position: p, detail } = ground!;
+    for (let i = 0; i < p.length / 3; i++) {
+      expect(detail![i * 4 + 3]).toBe(Ground.Grass);
+      const outside = Math.max(100 - p[i * 3]!, p[i * 3]! - 150, 100 - p[i * 3 + 2]!, p[i * 3 + 2]! - 150);
+      expect(detail![i * 4]).toBe(outside > 0.01 ? 1 : 0);
+    }
+    expectConsistentWinding(ground!);
+  });
+
+  it('sorts props into cells, and leaves out the same trees in the picture and in the physics', async () => {
+    const payload = buildBlock(block({ areas: [{ kind: AreaKind.Forest, name: '', rings: [rect(0, 0, 250, 250)] }] }));
+    for (const { items, starts } of payload.props) {
+      expect(starts.at(-1)).toBe(items.length / 4);
+      for (let c = 0; c < 64; c++) {
+        for (let i = starts[c]!; i < starts[c + 1]!; i++) {
+          expect(Math.floor(items[i * 4 + 1]! / 64) * 8 + Math.floor(items[i * 4]! / 64)).toBe(c);
+        }
+      }
+    }
+    const rapier = await loadRapier();
+    const physics = new rapier.World({ x: 0, y: 0, z: 0 });
+    const trees: TreeCollider[] = [];
+    for (const _ of addColliders(rapier, physics, payload, [], trees));
+    const drawn = (share: number): number =>
+      payload.props.reduce((sum, { starts }) => sum + [...starts.slice(1)].reduce((n, end, c) => n + keptOf(end - starts[c]!, share), 0), 0);
+    for (const share of [0.4, 1]) {
+      thinTrees(trees, share);
+      expect(trees.filter((t) => t.collider.isEnabled())).toHaveLength(drawn(share));
+    }
+    expect(drawn(0.4)).toBeLessThan(trees.length * 0.6);
+    physics.free();
+  });
+
+  it('keeps light at a block border also when one of the two blocks comes back', () => {
+    const lit = (bx: number, roads: Road[]) => ({ bx, bz: 0, light: buildBlock(block({ bx, roads })).light });
+    // Its lamps stand 5.5 m from the border and shine across it.
+    const west = lit(-1, [road([500, 490, 500, 20], { width: 12, oneway: true })]), east = lit(0, []);
+    const light = new GroundLight();
+    const data = light.texture.image.data as Uint8Array;
+    const beyond = (): number => Math.max(...Array.from({ length: 250 }, (_, z) => data[z * 2048 + 1]!));
+    light.add(west, []);
+    expect(beyond()).toBeGreaterThan(10);
+    light.add(east, [west]);
+    expect(beyond()).toBeGreaterThan(10);
+    light.add({ ...west, light: new Uint8Array(west.light.length) }, [east]);
+    light.add(east, []);
+    expect(beyond()).toBe(0);
+    light.dispose();
+  });
+
+  it('paints ground whose average keeps the colour', () => {
+    const texels = paintGround(), size = GROUND_TILE ** 2;
+    for (let layer = 0; layer * size * 4 < texels.length; layer++) {
+      let sum = 0;
+      for (let i = 0; i < size; i++) sum += texels[(layer * size + i) * 4 + 2]!;
+      expect(sum / size / 255).toBeCloseTo(0.5, 1);
+    }
+  });
+
+  it('is never wider at the kerb than the painted one', () => {
+    const { kerbs } = buildBlock(block({ roads: [road([20, 200, 220, 200])] }));
+    for (const m of kerbs) {
+      if (!m) continue;
+      expectConsistentWinding(m);
+      for (let i = 0; i < m.position.length; i += 3) {
+        const out = Math.abs(m.position[i + 2]! - 200) - 6;
+        expect(out).toBeGreaterThan(-0.01);
+        expect(out).toBeLessThan(KERB_WIDTH + 0.01);
+      }
+    }
+  });
 });
 
 describe('facades', () => {

@@ -1,13 +1,14 @@
 import type { GameContext } from '../contracts/game';
 import {
-  ACESFilmicToneMapping, BackSide, Color, Fog, HemisphereLight, Mesh, MeshLambertMaterial, PlaneGeometry, ShaderMaterial,
+  ACESFilmicToneMapping, BackSide, Color, Fog, HemisphereLight, LinearSRGBColorSpace, Float32BufferAttribute, Mesh, PlaneGeometry, ShaderMaterial,
   SphereGeometry, Vector3,
 } from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { WeatherState } from '../contracts/weather';
 import { CLEAR_VISIBILITY } from '../contracts/weather';
+import { Ground } from './build/ground';
 import { daylightAt, smoothstep } from './daylight';
-import type { WorldUniforms } from './materials';
+import type { WorldMaterials } from './materials';
 import { RenderOrder } from './materials';
 import { CitySunShadow, smoothShadowEdges } from './sunShadow';
 
@@ -84,11 +85,23 @@ export interface Sky {
   readonly darkness: number;
   /** Time and weather to light, haze and wet ground. */
   setConditions(hours: number, weather: WeatherState): void;
+  /** Texels on each side of a map, and the radius of the wide one. */
+  setShadows(mapSize: number, radius: number): void;
   dispose(): void;
 }
 
+/** What the ground shader reads from every vertex: a colour, and that it is soil. */
+function plainGeometry(width: number, depth: number): PlaneGeometry {
+  const geometry = new PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
+  const { r, g, b } = new Color().setHex(DRY_GROUND, LinearSRGBColorSpace);
+  geometry.setAttribute('color', new Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [r, g, b, 1]), 4));
+  geometry.setAttribute('detail', new Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [0, 0, 0, Ground.Soil]), 4));
+  return geometry;
+}
+
 /** Sky, sun or moon, ambient light, fog and the bare ground under the city. */
-export function createSky({ scene, renderer, city }: GameContext, uniforms: WorldUniforms): Sky {
+export function createSky({ scene, renderer, city }: GameContext, materials: WorldMaterials): Sky {
+  const { uniforms } = materials;
   const before = { shadows: renderer.shadowMap.enabled, toneMapping: renderer.toneMapping, exposure: renderer.toneMappingExposure };
   renderer.shadowMap.enabled = true;
   smoothShadowEdges();
@@ -122,8 +135,8 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
   // The only flat thing that writes depth: it closes the city from below for everything that stands on it.
   const { minX, minZ, maxX, maxZ } = city.bounds;
   const plain = new Mesh(
-    new PlaneGeometry(maxX - minX + 6000, maxZ - minZ + 6000).rotateX(-Math.PI / 2),
-    new MeshLambertMaterial({ color: DRY_GROUND }),
+    plainGeometry(maxX - minX + 6000, maxZ - minZ + 6000),
+    materials.plain,
   );
   plain.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
   plain.renderOrder = RenderOrder.Plain;
@@ -133,7 +146,8 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
   const light = new SunLight();
   light.castShadow = true;
   light.shadow.dispose();
-  light.shadow = new CitySunShadow();
+  const shadow = new CitySunShadow();
+  light.shadow = shadow;
   scene.add(dome, plain, ambient, light);
 
   const scratch = new Color();
@@ -170,7 +184,6 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
       uniforms.uSky.value.copy(fog.color).lerp(skyUniforms.uTop.value, 0.4);
       uniforms.uNight.value = darkness;
       uniforms.uWet.value = wetness;
-      plain.material.color.set(DRY_GROUND).multiplyScalar(1 - 0.28 * wetness);
       skyUniforms.uDarkness.value = darkness;
       // Haze hides the shapes of clouds as well.
       skyUniforms.uClouds.value = clouds * (1 - haze);
@@ -201,15 +214,15 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
       // What the clouds take from the sun comes back from the whole sky, but not all of it.
       ambient.intensity = 2.1 + 3.8 * darkness + 1.1 * day.glow * (1 - darkness) + 0.9 * (1 - direct) * (1 - darkness) * gloom + 3 * lightning;
     },
+    setShadows: (mapSize, radius) => shadow.resize(mapSize, radius),
     dispose() {
       scene.remove(dome, plain, ambient, light);
       if (scene.fog === fog) scene.fog = null;
       light.dispose();
       ambient.dispose();
-      for (const m of [dome, plain]) {
-        m.geometry.dispose();
-        m.material.dispose();
-      }
+      dome.geometry.dispose();
+      dome.material.dispose();
+      plain.geometry.dispose();
       renderer.shadowMap.enabled = before.shadows;
       renderer.toneMapping = before.toneMapping;
       renderer.toneMappingExposure = before.exposure;

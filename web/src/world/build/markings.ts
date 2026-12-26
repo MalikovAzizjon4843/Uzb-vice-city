@@ -8,7 +8,7 @@ import { distanceToSegment } from './polygon';
  * of another street, and only there, so each side of a junction ends by itself.
  */
 
-/** What the asphalt shader paints. The code in a vertex is this times 16. */
+/** What the asphalt shader paints. The code in a vertex holds this times 16, see `roadCode` in ground.ts. */
 export const Marking = { None: 0, Solid: 1, Double: 2, Dash: 3, Rail: 4, Tram: 5, Zebra: 6 } as const;
 type LineStyle = typeof Marking.Solid | typeof Marking.Double | typeof Marking.Dash;
 
@@ -123,7 +123,7 @@ function visibleRuns(from: number, to: number, hidden: (s: number) => boolean): 
 }
 
 /** The middle of a road, and lines beside it. Offsets are to the right of the direction of travel. */
-class Path {
+export class Path {
   readonly total: number;
   readonly #points: { x: number; z: number; along: number; ox: number; oz: number }[] = [];
 

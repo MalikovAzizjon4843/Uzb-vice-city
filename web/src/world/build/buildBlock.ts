@@ -3,14 +3,19 @@ import { blockIndexAt } from '../../contracts/geo';
 import { BLOCK_SIZE } from '../../contracts/units';
 import { Surface } from '../../contracts/world';
 import { addBuildingTrim } from './buildingTrim';
-import { ColliderWriter, addBuildingFar, addBuildingNear } from './buildings';
+import { ColliderWriter, addBuildingFar, addBuildingNear, isGrounded } from './buildings';
 import { buildGround } from './ground';
-import { planLooks } from './facades';
+import type { Look } from './facades';
+import { hasShops, planLooks } from './facades';
+import { buildKerbs } from './kerbs';
+import { LightTile } from './lightTile';
+import { planMedians } from './medians';
 import { MeshWriter } from './meshWriter';
-import type { BlockPayload } from './payload';
-import { CELLS, COLLIDER_CELLS, SURFACE_SIZE, TRIM_CELLS } from './payload';
+import type { BlockPayload, PropBatch } from './payload';
+import { CELLS, COLLIDER_CELLS, PropKind, SURFACE_SIZE, TRIM_CELLS } from './payload';
 import { centroid } from './polygon';
 import { buildProps } from './props';
+import { LAMP_ARM } from './streetside';
 import { buildFootprints, buildSurface } from './surface';
 
 /** All the heavy work for one block. Pure, so it runs in the worker and in tests. */
@@ -45,19 +50,43 @@ export function buildBlock(block: BlockData): BlockPayload {
     });
   });
 
-  const { trees, props } = buildProps(block, surface, footprints);
+  const medians = planMedians(block.roads);
+  const props = buildProps(block, surface, footprints, medians);
   return {
     bx: block.bx,
     bz: block.bz,
     roads: block.roads,
     points: block.points,
-    ...buildGround(block),
-    cells: cells.map((c, i) => ({ near: c.near.finish(), far: c.far.finish(), trees: trees[i] ?? null })),
+    ...buildGround(block, medians),
+    cells: cells.map((c) => ({ near: c.near.finish(), far: c.far.finish() })),
     trims: trims.map((t) => t.finish()),
+    kerbs: buildKerbs(block.roads, block.points),
     props,
+    light: buildLight(block, looks, props),
     colliders: colliders.map((c) => c.finish()).filter((c) => c !== null),
     surface,
   };
+}
+
+/** Light on the ground: from the lamps, and from the windows of shops. */
+function buildLight(block: BlockData, looks: readonly Look[], props: readonly PropBatch[]): Uint8Array<ArrayBuffer> {
+  const tile = new LightTile();
+  for (const { kind, items } of props) {
+    if (kind !== PropKind.StreetLamp) continue;
+    for (let i = 0; i < items.length; i += 4) {
+      const yaw = items[i + 2]!;
+      tile.lamp(items[i]! - Math.sin(yaw) * LAMP_ARM, items[i + 1]! - Math.cos(yaw) * LAMP_ARM);
+    }
+  }
+  block.buildings.forEach((b, i) => {
+    const look = looks[i]!, ring = b.rings[0]!;
+    if (!hasShops(look) || !isGrounded(b)) return;
+    look.fronts.forEach((front, k) => {
+      const j = (k * 2 + 2) % ring.length;
+      if (front) tile.shopFront(ring[k * 2]!, ring[k * 2 + 1]!, ring[j]!, ring[j + 1]!);
+    });
+  });
+  return tile.finish();
 }
 
 function gridIndex(x: number, z: number, side: number): number {
