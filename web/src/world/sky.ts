@@ -17,7 +17,9 @@ const MIN_LIGHT_Y = 0.16;
 
 const DAY = { top: new Color(0x3f7fc4), horizon: new Color(0xcddade), light: new Color(0xffdfb6) };
 const DUSK = { top: new Color(0x3d4f86), horizon: new Color(0xe39a68), light: new Color(0xff8a3c) };
-const NIGHT = { top: new Color(0x060b18), horizon: new Color(0x18223a), light: new Color(0x8ea6d8) };
+const NIGHT = { top: new Color(0x0b1730), horizon: new Color(0x2c3d60), light: new Color(0xa9bce6) };
+/** What a clear night sky sheds on the streets. Brighter and less blue than the sky looks, as if the city lit it. */
+const NIGHT_AMBIENT = new Color(0x53617f);
 /** Closed cloud cover and dust by day. At night both turn into a dark version of themselves. */
 const GREY = { top: new Color(0x8b959e), horizon: new Color(0xb4bcc2) };
 const DUST = { top: new Color(0xa98352), horizon: new Color(0xc79f6b) };
@@ -147,7 +149,7 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
       // Rain clouds are thicker, so less light comes through.
       const gloom = 1 - 0.4 * clouds * rain;
       const glow = day.glow * (1 - clouds) * (1 - dust);
-      const nightly = 1 - 0.93 * darkness;
+      const nightly = 1 - 0.88 * darkness;
       const haze = 1 - smoothstep(100, CLEAR_VISIBILITY * 0.8, visibility);
       const blend = (out: Color, key: 'top' | 'horizon'): Color =>
         out
@@ -191,11 +193,11 @@ export function createSky({ scene, renderer, city }: GameContext, uniforms: Worl
       light.position.normalize();
       const height = Math.min(1, Math.abs(day.y + 0.02) / 0.25);
       const direct = (1 - smoothstep(0.2, 1, clouds)) * (1 - 0.75 * dust) * (1 - 0.8 * haze);
-      light.intensity = (isSun ? 3.8 : 0.9) * height * direct;
+      light.intensity = (isSun ? 3.8 : 2) * height * direct;
       light.color.copy(isSun ? DAY.light : NIGHT.light);
       if (isSun) light.color.lerp(DUSK.light, day.glow);
-      ambient.color.copy(skyUniforms.uTop.value).lerp(fog.color, 0.75);
-      ambient.groundColor.set(DRY_GROUND).lerp(ambient.color, 0.35).multiplyScalar(0.7 - 0.45 * darkness);
+      ambient.color.copy(skyUniforms.uTop.value).lerp(fog.color, 0.75).lerp(NIGHT_AMBIENT, 0.75 * darkness);
+      ambient.groundColor.set(DRY_GROUND).lerp(ambient.color, 0.35).multiplyScalar(0.7 - 0.25 * darkness);
       // What the clouds take from the sun comes back from the whole sky, but not all of it.
       ambient.intensity = 2.1 + 3.8 * darkness + 1.1 * day.glow * (1 - darkness) + 0.9 * (1 - direct) * (1 - darkness) * gloom + 3 * lightning;
     },
