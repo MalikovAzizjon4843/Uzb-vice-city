@@ -60,6 +60,32 @@ class GarageTest extends ApiTestBase {
   }
 
   @Test
+  void remembersTheColourOfEachOwnCar() {
+    var player = new Browser().signUp().earn(120_000);
+    assertThat(player.profile().get("paints").size()).isZero();
+    player.send("POST", "/api/garage/chumchuq", null);
+    player.send("PUT", "/api/garage/lochin/paint", Map.of("paint", "blue"));
+    var painted = player.send("PUT", "/api/garage/chumchuq/paint", Map.of("paint", "red")).body();
+    assertThat(painted.get("balance").asLong()).isZero();
+
+    var paints = player.profile().get("paints");
+    assertThat(paints.get("lochin").asString()).isEqualTo("blue");
+    assertThat(paints.get("chumchuq").asString()).isEqualTo("red");
+  }
+
+  @Test
+  void refusesUnknownColoursAndForeignCars() {
+    var player = new Browser().signUp();
+    assertThat(player.send("PUT", "/api/garage/lochin/paint", Map.of("paint", "plaid")).code())
+        .isEqualTo("unknown_paint");
+    assertThat(player.send("PUT", "/api/garage/shamol/paint", Map.of("paint", "red")).code())
+        .isEqualTo("car_not_owned");
+    assertThat(
+            new Browser().send("PUT", "/api/garage/lochin/paint", Map.of("paint", "red")).code())
+        .isEqualTo("not_signed_in");
+  }
+
+  @Test
   void manyClicksAtOnceBuyOneCar() throws Exception {
     var player = new Browser().signUp().earn(1_000_000);
     Callable<Integer> click = () -> player.send("POST", "/api/garage/burgut", null).status();

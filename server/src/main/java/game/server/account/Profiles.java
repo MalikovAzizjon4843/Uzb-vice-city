@@ -1,6 +1,8 @@
 package game.server.account;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -8,8 +10,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class Profiles {
 
+  /** {@code paints} holds only the cars that the player has painted. */
   public record Profile(
-      String nickname, long balance, String currentCar, List<String> cars, Progress progress) {}
+      String nickname,
+      long balance,
+      String currentCar,
+      List<String> cars,
+      Map<String, String> paints,
+      Progress progress) {}
 
   /** {@code rating} is the average of the last 50 rides, null before the first one. */
   public record Progress(double metres, int rides, Double rating) {}
@@ -21,10 +29,18 @@ public class Profiles {
   }
 
   public Profile of(long accountId) {
+    var paints = new LinkedHashMap<String, String>();
     var cars =
-        jdbc.sql("select car_id from garage_cars where account_id = ? order by acquired_at, car_id")
+        jdbc.sql(
+                "select car_id, paint from garage_cars where account_id = ? order by acquired_at, car_id")
             .param(accountId)
-            .query(String.class)
+            .query(
+                (row, n) -> {
+                  var car = row.getString("car_id");
+                  var paint = row.getString("paint");
+                  if (paint != null) paints.put(car, paint);
+                  return car;
+                })
             .list();
     var progress =
         jdbc.sql(
@@ -48,6 +64,7 @@ public class Profiles {
                     row.getLong("balance"),
                     row.getString("current_car"),
                     cars,
+                    paints,
                     progress))
         .single();
   }

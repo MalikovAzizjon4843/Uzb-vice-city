@@ -46,6 +46,8 @@ export function createServer(fetcher: (request: Request) => Promise<Response> = 
     prices: () => run(client.GET('/api/cars'), (c) => new Map(c.cars.map((car) => [car.id, car.price]))),
     buyCar: (carId: string) => run(client.POST('/api/garage/{carId}', { params: { path: { carId } } }), same),
     chooseCar: (carId: string) => run(client.PUT('/api/garage/current', { body: { carId } }), same),
+    paintCar: (carId: string, paint: Schemas['PaintId']) =>
+      run(client.PUT('/api/garage/{carId}/paint', { params: { path: { carId } }, body: { paint } }), same),
     wallet: () => run(client.GET('/api/wallet'), (w) => w.entries),
     beginRide: ({ id, cityId, pickup, dropoff, distance, expectedSeconds, rate }: RideOrder) =>
       run(

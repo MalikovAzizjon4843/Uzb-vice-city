@@ -26,6 +26,8 @@ class GarageController {
 
   record Choice(String carId) {}
 
+  record PaintChoice(String paint) {}
+
   private final JdbcClient jdbc;
   private final Wallet wallet;
   private final Profiles profiles;
@@ -66,6 +68,21 @@ class GarageController {
     if (!owns(id, choice.carId())) throw ApiException.conflict("car_not_owned");
     drive(id, choice.carId());
     return profiles.of(id);
+  }
+
+  @PutMapping("/api/garage/{carId}/paint")
+  @Transactional
+  public Profile paint(
+      SignedIn player, @PathVariable String carId, @RequestBody PaintChoice choice) {
+    if (choice.paint() == null || !PaintCatalogue.IDS.contains(choice.paint())) {
+      throw ApiException.notFound("unknown_paint");
+    }
+    var painted =
+        jdbc.sql("update garage_cars set paint = ? where account_id = ? and car_id = ?")
+            .params(choice.paint(), player.accountId(), carId)
+            .update();
+    if (painted == 0) throw ApiException.conflict("car_not_owned");
+    return profiles.of(player.accountId());
   }
 
   private boolean owns(long accountId, String carId) {

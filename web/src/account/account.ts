@@ -1,5 +1,8 @@
 import type { ComputedRef, ShallowRef } from 'vue';
 import { computed, shallowRef } from 'vue';
+import type { PaintId } from '../vehicle/paints';
+import type { Paints } from './localPaints';
+import { createLocalPaints } from './localPaints';
 import type { Problem, Profile, Result, Server } from './server';
 
 export interface Account {
@@ -7,6 +10,8 @@ export interface Account {
   readonly profile: Readonly<ShallowRef<Profile | null>>;
   readonly status: Readonly<ShallowRef<'loading' | 'online' | 'offline'>>;
   readonly signedIn: ComputedRef<boolean>;
+  /** The colours the player chose. A guest's are kept in this browser. */
+  readonly paints: ComputedRef<Paints>;
   /** Asks the server again who is playing. */
   refresh(): Promise<void>;
   /** Each returns null when it worked. */
@@ -15,11 +20,13 @@ export interface Account {
   signOut(): Promise<Problem | null>;
   buyCar(carId: string): Promise<Problem | null>;
   chooseCar(carId: string): Promise<Problem | null>;
+  paintCar(carId: string, paint: PaintId): Promise<Problem | null>;
   /** Takes a profile that came with another answer. Ignored when somebody else is signed in by now. */
   apply(profile: Profile): void;
 }
 
-export function createAccount(server: Server): Account {
+export function createAccount(server: Server, localPaints = createLocalPaints()): Account {
+  const guestPaints = shallowRef<Paints>(localPaints.read());
   const profile = shallowRef<Profile | null>(null);
   const status = shallowRef<'loading' | 'online' | 'offline'>('loading');
 
@@ -39,6 +46,7 @@ export function createAccount(server: Server): Account {
     profile,
     status,
     signedIn: computed(() => profile.value !== null),
+    paints: computed(() => profile.value?.paints ?? guestPaints.value),
     async refresh() {
       take(await server.session());
     },
@@ -50,5 +58,11 @@ export function createAccount(server: Server): Account {
     signOut: async () => take(await server.signOut()),
     buyCar: async (carId) => take(await server.buyCar(carId)),
     chooseCar: async (carId) => take(await server.chooseCar(carId)),
+    async paintCar(carId, paint) {
+      if (profile.value) return take(await server.paintCar(carId, paint));
+      guestPaints.value = { ...guestPaints.value, [carId]: paint };
+      localPaints.write(guestPaints.value);
+      return null;
+    },
   };
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAccount } from '../src/account/account';
 import { startPlayReport } from '../src/account/playReport';
+import { createLocalPaints } from '../src/account/localPaints';
 import type { Profile } from '../src/account/server';
 import { createTaxiLedger } from '../src/account/taxiLedger';
 import type { RideOrder, RideReport, TaxiLedger } from '../src/contracts/taxi';
@@ -12,6 +13,7 @@ const profile = (nickname: string): Profile => ({
   balance: 0,
   currentCar: 'a',
   cars: ['a'],
+  paints: {},
   progress: { metres: 0, rides: 0, rating: null },
 });
 const json = (status: number, body: unknown): Response => Response.json(body, { status });
@@ -62,6 +64,26 @@ it('marks its requests and keeps the profile when one is refused', async () => {
   expect(account.profile.value?.nickname).toBe('ali');
   expect(asked.map((r) => r.header)).toEqual(['web', 'web']);
   expect(asked[1]!.path).toBe('/api/garage/b');
+});
+
+it('keeps the colours of a guest here and those of a player on the server', async () => {
+  const kept = new Map<string, string>([['paints', '{"a":"red","b":"plaid"}']]);
+  const local = createLocalPaints(() => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) }));
+  const { server, asked } = fake((path) =>
+    json(200, path.endsWith('/paint') ? { ...profile('ali'), paints: { a: 'blue' } } : profile('ali')),
+  );
+  const account = createAccount(server, local);
+  expect(account.paints.value).toEqual({ a: 'red' });
+  expect(await account.paintCar('a', 'green')).toBeNull();
+  expect(asked).toEqual([]);
+  expect(createAccount(server, local).paints.value).toEqual({ a: 'green' });
+
+  await account.signIn('ali', 'password');
+  expect(account.paints.value).toEqual({});
+  expect(await account.paintCar('a', 'blue')).toBeNull();
+  expect(asked[1]).toMatchObject({ path: '/api/garage/a/paint', method: 'PUT', body: '{"paint":"blue"}' });
+  expect(account.paints.value).toEqual({ a: 'blue' });
+  expect(local.read()).toEqual({ a: 'green' });
 });
 
 it('signs out', async () => {

@@ -76,6 +76,20 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Profile' }
         default: { $ref: '#/components/responses/Error' }
+  /api/garage/{carId}/paint:
+    put:
+      summary: Paints one of the player's cars. Costs nothing.
+      operationId: paintCar
+      parameters:
+        - { name: carId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaintChoice' }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        default: { $ref: '#/components/responses/Error' }
   /api/wallet:
     get:
       summary: The last 50 changes of the balance, newest first.
@@ -182,12 +196,16 @@ components:
     Profile:
       type: object
       additionalProperties: false
-      required: [nickname, balance, currentCar, cars, progress]
+      required: [nickname, balance, currentCar, cars, paints, progress]
       properties:
         nickname: { type: string }
         balance: { type: integer, minimum: 0 }
         currentCar: { type: string }
         cars: { type: array, items: { type: string }, minItems: 1, description: Ids of the player's cars. }
+        paints:
+          type: object
+          description: Car id to colour, only for cars that the player has painted.
+          additionalProperties: { $ref: '#/components/schemas/PaintId' }
         progress: { $ref: '#/components/schemas/Progress' }
     Progress:
       type: object
@@ -210,6 +228,15 @@ components:
       properties:
         id: { type: string }
         price: { type: integer, minimum: 0, description: 0 for the car that everybody has. }
+    PaintId:
+      type: string
+      enum: [white, silver, black, red, orange, yellow, green, blue]
+    PaintChoice:
+      type: object
+      additionalProperties: false
+      required: [paint]
+      properties:
+        paint: { $ref: '#/components/schemas/PaintId' }
     CarChoice:
       type: object
       additionalProperties: false
@@ -298,6 +325,7 @@ components:
             - bad_credentials
             - too_many_attempts
             - unknown_car
+            - unknown_paint
             - unknown_city
             - car_already_owned
             - car_not_owned
