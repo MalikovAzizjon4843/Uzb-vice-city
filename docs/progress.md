@@ -267,3 +267,23 @@ Not checked yet:
 
 - FPS on the owner's computer, on any level, and how "auto" chooses there.
 - A real phone, Safari and Firefox.
+
+## Stage 7D: cars
+
+Done: a model of its own for each of the five cars, with wheel arches, clear windows, seats, wheel, driver, lamps, plate,
+mirrors and rims. Paint, metal, glass and plastic mirror the sky differently. Headlamps, tail, brake and reversing lamps and
+indicators work. The body leans in bends, dives under braking and rocks on kerbs, with a sound. The garage shows the car in
+3D and offers eight free colours, saved by the server or, for a guest, in the browser. Traffic has four new models at two
+levels of detail, with turning wheels. How cars drive, their speed and their prices are as before. No outside asset.
+
+Known gaps:
+
+- Cars mirror the sky and a plain street, not the buildings around them. Street lamps do not light them.
+- The front wheels of traffic cars do not steer, and one plate number is on all cars.
+- The jolt on a kerb is only seen and heard. It does not slow or turn the car.
+- Other racers do not see the colour a player chose: in a race every place has its own.
+
+Not checked yet:
+
+- FPS on the owner's computer, a real phone, Safari and Firefox.
+- The sound of a kerb by ear.

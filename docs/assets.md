@@ -20,6 +20,9 @@ All facades, ornaments and shop signs are painted by `web/src/world/facadeAtlas.
 The ground tiles (asphalt, slabs, concrete, soil, grass) are painted by `web/src/world/groundTextures.ts`, and trees, lamps,
 benches, fences and bus stops are built by `web/src/world/propGeometry.ts`. No outside textures or models.
 
+All cars are built by `web/src/vehicle/model` from numbers in `looks.ts` and `web/src/traffic/carLooks.ts`. Their shapes, badges
+and names are made up and follow no real car. What they mirror is painted by `web/src/world/reflections.ts`.
+
 All sounds are computed by `web/src/audio/samples.ts`. No recordings are used.
 
 ## Libraries that only the tools use
