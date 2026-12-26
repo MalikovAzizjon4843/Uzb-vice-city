@@ -21,7 +21,7 @@ export interface WorldMaterials {
 }
 
 /** Drawing order of the flat layers. Everything else has 0 and is drawn later. */
-export const RenderOrder = { Sky: -10, Plain: -9, Ground: -8, Asphalt: -7 } as const;
+export const RenderOrder = { Sky: -10, Plain: -9, Ground: -8, Asphalt: -7, Contact: -4 } as const;
 
 const COMMON = /* glsl */ `
 uniform float uNight;
@@ -65,6 +65,8 @@ if (style > 0.5) {
   vec3 warm = mix(vec3(1.0, 0.62, 0.28), vec3(0.95, 0.85, 0.68), hash(floor(vDetail.yx) + seed));
   totalEmissiveRadiance += warm * (lit * glass * uNight * 0.85);
 }
+// Less of the sky reaches the foot of a wall.
+diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(-0.4, 2.4, vWorld.y));
 `;
 
 /** Water has alpha 0. */

@@ -19,6 +19,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ContactShadows } from '../world/contactShadow';
 import type { BodyShape, CarSpec } from './carSpec';
 import { WHEEL_COUNT } from './carPhysics';
 
@@ -39,7 +40,7 @@ export interface CarModel {
 }
 
 /**
- * A made-up car built from code. Six draw calls. `headlight` is the light that
+ * A made-up car built from code. Seven draw calls. `headlight` is the light that
  * falls on the road. Only the player's car has one, because each costs every pixel on the screen; without it only the
  * largest part casts a shadow as well.
  */
@@ -102,6 +103,10 @@ export function createCarModel(spec: CarSpec, { headlight = true } = {}): CarMod
   wheels.frustumCulled = false;
   root.add(wheels);
 
+  const contact = new ContactShadows(root, 1);
+  contact.place(0, new Vector3(), new Quaternion(), w - 0.05, l - 0.1);
+  contact.count = 1;
+
   // Stays in the scene at zero by day: adding a light recompiles every shader and drops frames.
   const beam = new SpotLight(0xfff1d0, 0, 90, 0.55, 0.8, 1.2);
   beam.position.set(0, nose + 0.04, -l + 0.05);
@@ -141,6 +146,7 @@ export function createCarModel(spec: CarSpec, { headlight = true } = {}): CarMod
       wheelGeometry.dispose();
       wheelMaterial.dispose();
       beam.dispose();
+      contact.dispose();
     },
   };
 }

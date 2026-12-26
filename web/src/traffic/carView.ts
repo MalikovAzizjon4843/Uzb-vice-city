@@ -3,6 +3,7 @@ import {
   AdditiveBlending, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, PlaneGeometry,
   Quaternion, ShaderMaterial, UniformsLib, UniformsUtils, Vector3,
 } from 'three';
+import { ContactShadows } from '../world/contactShadow';
 import { CAR_TYPES } from './carTypes';
 import type { Car } from './cars';
 import { box, cylinder, merge, part, taper } from './shapes';
@@ -15,7 +16,7 @@ const TRIM = 0x15171a;
 const RUBBER = 0x111214;
 const RIM = 0x8b9096;
 const LAMP = 0xdfe3e6;
-const RED = 0x7d1212;
+const RED = 0x7d0606;
 const AMBER = 0xb8650f;
 /** The body is drawn a little inside its lane markings but wheels must touch the road. */
 const WHEEL = 0.31;
@@ -100,6 +101,7 @@ export class CarView {
   readonly #states: readonly InstancedBufferAttribute[];
   readonly #material: MeshLambertMaterial;
   readonly #beams: InstancedMesh<PlaneGeometry, ShaderMaterial>;
+  readonly #contacts: ContactShadows;
   readonly #night = { value: 0 };
   readonly #scene: Scene;
   readonly #matrix = new Matrix4();
@@ -125,6 +127,7 @@ export class CarView {
       scene.add(mesh);
       return mesh;
     });
+    this.#contacts = new ContactShadows(scene, capacity);
     this.#beams = createBeams(capacity);
     scene.add(this.#beams);
   }
@@ -134,12 +137,15 @@ export class CarView {
     this.#night.value = lit ? 1 : 0;
     const blink = time % 0.8 < 0.45 ? 1 : 0;
     let beams = 0;
+    let placed = 0;
     for (const car of cars) {
       const { before: a, now: b } = car;
       const mix = (from: number, to: number): number => from + (to - from) * alpha;
       this.#position.set(mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z));
       this.#turn.set(a.qx, a.qy, a.qz, a.qw).slerp(this.#next.set(b.qx, b.qy, b.qz, b.qw), alpha);
       this.#matrix.compose(this.#position, this.#turn, ONE);
+      const { halfWidth, halfLength } = CAR_TYPES[car.type]!;
+      this.#contacts.place(placed++, this.#position, this.#turn, halfWidth - 0.05, halfLength - 0.1);
       const mesh = this.#meshes[car.type]!;
       const i = counts[car.type]!++;
       mesh.setMatrixAt(i, this.#matrix);
@@ -157,6 +163,7 @@ export class CarView {
       mesh.instanceColor!.needsUpdate = true;
       this.#states[i]!.needsUpdate = true;
     });
+    this.#contacts.count = placed;
     this.#beams.count = beams;
     this.#beams.visible = beams > 0;
     this.#beams.instanceMatrix.needsUpdate = true;
@@ -168,6 +175,7 @@ export class CarView {
       mesh.geometry.dispose();
       mesh.dispose();
     }
+    this.#contacts.dispose();
     this.#material.dispose();
     this.#beams.material.dispose();
   }
@@ -185,7 +193,7 @@ function carMaterial(night: { value: number }): MeshLambertMaterial {
       .replace(
         '#include <color_vertex>',
         `vColor.rgb = part > 0.5 && part < 1.5 ? instanceColor.rgb : color.rgb;
-        vGlow = part < 1.5 ? 0.0 : part < 2.5 ? uNight * 2.5 : part < 3.5 ? max(uNight * 1.2, state.x * 7.0) : part < 4.5 ? state.y * 3.0 : state.z * 3.0;`,
+        vGlow = part < 1.5 ? 0.0 : part < 2.5 ? uNight * 2.5 : part < 3.5 ? max(uNight * 1.2, state.x * 4.0) : part < 4.5 ? state.y * 3.0 : state.z * 3.0;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vGlow;')

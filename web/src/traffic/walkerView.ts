@@ -2,6 +2,7 @@ import type { BufferGeometry, Scene } from 'three';
 import {
   Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3,
 } from 'three';
+import { ContactShadows } from '../world/contactShadow';
 import { box, cylinder, merge, part, taper } from './shapes';
 import type { Walker } from './walkers';
 
@@ -49,6 +50,7 @@ export class WalkerView {
   /** Walk cycle and how far limbs swing. */
   readonly #gait: readonly InstancedBufferAttribute[];
   readonly #bottoms: readonly InstancedBufferAttribute[];
+  readonly #contacts: ContactShadows;
   readonly #matrix = new Matrix4();
   readonly #position = new Vector3();
   readonly #turn = new Quaternion();
@@ -58,6 +60,7 @@ export class WalkerView {
 
   constructor(scene: Scene, capacity: number) {
     this.#scene = scene;
+    this.#contacts = new ContactShadows(scene, capacity);
     this.#gait = [0, 1].map(() => new InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(DynamicDrawUsage));
     this.#bottoms = [0, 1].map(() => new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage));
     this.#meshes = [person(false), person(true)].map((geometry, i) => {
@@ -76,6 +79,7 @@ export class WalkerView {
 
   update(walkers: readonly DrawnWalker[], alpha: number): void {
     const counts = [0, 0];
+    let placed = 0;
     for (const { before: a, now: b, look, vx, vz } of walkers) {
       const mix = (from: number, to: number): number => from + (to - from) * alpha;
       const turn = Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading));
@@ -83,6 +87,7 @@ export class WalkerView {
       this.#turn.setFromAxisAngle(UP, -(a.heading + turn * alpha));
       if (fall > 0) this.#turn.multiply(this.#tilt.setFromAxisAngle(RIGHT, (fall * Math.PI) / 2));
       this.#position.set(mix(a.x, b.x), 0.13 * fall, mix(a.z, b.z));
+      this.#contacts.place(placed++, this.#position, this.#turn, 0.2, 0.17);
       const i = counts[look.shape]!++;
       const mesh = this.#meshes[look.shape]!;
       mesh.setMatrixAt(i, this.#matrix.compose(this.#position, this.#turn, this.#scale.setScalar(look.height)));
@@ -92,6 +97,7 @@ export class WalkerView {
       const swing = fall > 0 ? 0.25 : Math.min(1, Math.hypot(vx, vz) / 1.4) * 0.55;
       this.#gait[look.shape]!.setXY(i, mix(a.stride, b.stride), swing);
     }
+    this.#contacts.count = placed;
     this.#meshes.forEach((mesh, i) => {
       mesh.count = counts[i]!;
       mesh.visible = mesh.count > 0;
@@ -105,6 +111,7 @@ export class WalkerView {
       mesh.geometry.dispose();
       mesh.dispose();
     }
+    this.#contacts.dispose();
     this.#material.dispose();
   }
 }
