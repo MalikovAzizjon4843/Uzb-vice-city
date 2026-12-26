@@ -80,6 +80,11 @@ class RaceTest extends ApiTestBase {
       }
     }
 
+    /** Rooms of other tests may still close, and each of them brings a new list. */
+    void hearOfRoom(String code) {
+      while (!hear("lobby").get("rooms").toString().contains(code)) {}
+    }
+
     Page enter() {
       say(Map.of("type", "hello", "cityId", "sandbox"));
       hear("lobby");
@@ -178,7 +183,7 @@ class RaceTest extends ApiTestBase {
     var host = new Page(new Browser().signUp()).enter();
     var guest = new Page(new Browser()).enter();
     var code = host.create(0).get("code").asString();
-    assertThat(guest.hear("lobby").get("rooms").toString()).contains(code);
+    guest.hearOfRoom(code);
     int guestId = guest.join(code.toLowerCase()).get("you").asInt();
     assertThat(host.hear("room").get("racers").size()).isEqualTo(2);
 
