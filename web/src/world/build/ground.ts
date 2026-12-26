@@ -1,8 +1,10 @@
 import type { Area, BlockData, Road } from '../../contracts/block';
-import { AreaKind, NO_NODE, PointKind, RoadClass, isDrivable } from '../../contracts/block';
+import { AreaKind, PointKind, RoadClass } from '../../contracts/block';
 import type { FlatPoints } from '../../contracts/geo';
 import { signedArea } from '../../contracts/geo';
 import { BLOCK_SIZE } from '../../contracts/units';
+import type { PaintedLine } from './markings';
+import { Marking, planMarkings } from './markings';
 import type { Rgb } from './meshWriter';
 import { MeshWriter } from './meshWriter';
 import type { MeshData } from './payload';
@@ -12,9 +14,6 @@ import { distanceToSegment, triangulate } from './polygon';
  * Everything flat lies exactly at y = 0 and is drawn in index order without depth (see materials.ts),
  * so what is added later covers what was added before.
  */
-
-/** Tens digit of the marking code: code = style * 16 + lanes. */
-export const Marking = { None: 0, TwoWay: 1, OneWay: 2, Simple: 3, Rail: 4, Tram: 5, Zebra: 6 } as const;
 
 const PAVEMENT_WIDTH = 2.5;
 const ZEBRA_LENGTH = 3;
@@ -44,7 +43,7 @@ export function roadsInDrawOrder(roads: readonly Road[]): Road[] {
   return [...roads].sort((a, b) => a.layer - b.layer || b.class - a.class);
 }
 
-export function buildGround(block: BlockData): { ground: MeshData | null; asphalt: MeshData | null } {
+export function buildGround(block: BlockData): Record<'ground' | 'asphalt' | 'markings', MeshData | null> {
   const ground = new MeshWriter(false);
   for (const area of areasInDrawOrder(block.areas)) addArea(ground, area);
 
@@ -57,12 +56,13 @@ export function buildGround(block: BlockData): { ground: MeshData | null; asphal
   for (const road of roads) if (isFootway(road)) addRibbon(ground, road, road.width / 2, PAVEMENT);
 
   const asphalt = new MeshWriter(true);
-  const trims = markingTrims(block.roads);
-  for (const road of roads) {
-    if (!isFootway(road)) addRibbon(asphalt, road, road.width / 2, roadColor(road), markingCode(road), trims.get(road));
-  }
-  for (const p of block.points) if (p.kind === PointKind.Crossing) addZebra(asphalt, roads, p.x, p.z);
-  return { ground: ground.finish(), asphalt: asphalt.finish() };
+  for (const road of roads) if (!isFootway(road)) addRibbon(asphalt, road, road.width / 2, roadColor(road), railCode(road));
+
+  // On a layer of their own, or the round end of one road would cover the lines of the next, also across a block border.
+  const markings = new MeshWriter(true);
+  for (const line of planMarkings(roads, block.points)) addLine(markings, line);
+  for (const p of block.points) if (p.kind === PointKind.Crossing) addZebra(markings, roads, p.x, p.z);
+  return { ground: ground.finish(), asphalt: asphalt.finish(), markings: markings.finish() };
 }
 
 function isFootway(road: Road): boolean {
@@ -75,49 +75,25 @@ function roadColor(road: Road): Rgb {
   return road.class <= RoadClass.Secondary ? 0x4b4d51 : 0x57585b;
 }
 
-function markingCode(road: Road): number {
-  const lanes = Math.min(15, Math.max(1, road.lanes));
+function railCode(road: Road): number {
   if (road.class === RoadClass.Rail) return Marking.Rail * 16;
-  if (road.class === RoadClass.Tram) return Marking.Tram * 16;
-  if (road.unpaved || lanes < 2 || !isDrivable(road.class)) return 0;
-  if (road.class <= RoadClass.Tertiary) return (road.oneway ? Marking.OneWay : Marking.TwoWay) * 16 + lanes;
-  if (road.class === RoadClass.Residential && road.width >= 6 && !road.oneway) return Marking.Simple * 16 + lanes;
-  return 0;
+  return road.class === RoadClass.Tram ? Marking.Tram * 16 : 0;
 }
 
-/**
- * How far markings stop before each end. They stop at a junction with a road of the same or higher
- * rank and run through everything else, such as a yard entrance or a mere continuation.
- */
-function markingTrims(roads: readonly Road[]): Map<Road, readonly [number, number]> {
-  const arms = new Map<number, { road: Road; dx: number; dz: number }[]>();
-  const direction = (road: Road, atStart: boolean): { dx: number; dz: number } => {
-    const p = road.points, n = p.length;
-    const [ax, az, bx, bz] = atStart ? [p[0]!, p[1]!, p[2]!, p[3]!] : [p[n - 2]!, p[n - 1]!, p[n - 4]!, p[n - 3]!];
-    const length = Math.hypot(bx - ax, bz - az) || 1;
-    return { dx: (bx - ax) / length, dz: (bz - az) / length };
-  };
-  for (const road of roads) {
-    if (!isDrivable(road.class)) continue;
-    for (const atStart of [true, false]) {
-      const node = atStart ? road.startNode : road.endNode;
-      if (node === NO_NODE) continue;
-      const list = arms.get(node) ?? [];
-      list.push({ road, ...direction(road, atStart) });
-      arms.set(node, list);
-    }
+/** Half the width of the strip that carries a line. The rest is asphalt, so that the shader can smooth the line. */
+const STRIP = 0.3;
+const SEAM = 0.04;
+
+function addLine(out: MeshWriter, { road, style, points }: PaintedLine): void {
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [ax, az, from] = points[i]!, [bx, bz, to] = points[i + 1]!;
+    const length = Math.hypot(bx - ax, bz - az);
+    if (length < 1e-3) continue;
+    const ox = (-(bz - az) / length) * STRIP, oz = ((bx - ax) / length) * STRIP;
+    const at = (x: number, z: number, side: 1 | -1, along: number): number =>
+      out.vertex(x + ox * side, 0, z + oz * side, 0, 1, 0, roadColor(road), [STRIP * side, along, STRIP, style * 16]);
+    out.quad(at(ax, az, 1, from), at(bx, bz, 1, to), at(bx, bz, -1, to), at(ax, az, -1, from));
   }
-  const trimAt = (road: Road, atStart: boolean): number => {
-    const own = direction(road, atStart);
-    let trim = 0;
-    for (const arm of arms.get(atStart ? road.startNode : road.endNode) ?? []) {
-      const straight = arm.dx * own.dx + arm.dz * own.dz < -0.87;
-      if (arm.road === road || arm.road.class > road.class || straight) continue;
-      trim = Math.max(trim, arm.road.width / 2 + 1.5);
-    }
-    return trim;
-  };
-  return new Map(roads.map((r) => [r, [trimAt(r, true), trimAt(r, false)]]));
 }
 
 function addArea(out: MeshWriter, area: Area): void {
@@ -141,18 +117,19 @@ function onBorder(x: number, z: number): boolean {
  * bend too tight for that the inner edge would run backwards, so there each segment is a plain rectangle
  * and a disc under them fills the gap.
  */
-function addRibbon(
-  out: MeshWriter, road: Road, half: number, color: Rgb, code = 0, trims: readonly [number, number] = [0, 0],
-): void {
-  const line = withoutRepeats(road.points);
-  if (line.length < 4) return;
-  for (const end of [0, line.length - 2]) {
-    if (!onBorder(line[end]!, line[end + 1]!)) addDisc(out, line[end]!, line[end + 1]!, half, color);
+function addRibbon(out: MeshWriter, road: Road, half: number, color: Rgb, code = 0): void {
+  const points = withoutRepeats(road.points);
+  if (points.length < 4) return;
+  closeBorderSeam(points);
+  for (const end of [0, points.length - 2]) {
+    if (!onBorder(points[end]!, points[end + 1]!)) addDisc(out, points[end]!, points[end + 1]!, half, color);
   }
 
-  const { points, along, total } = splitAt(line, trims);
   const n = points.length / 2;
-  const marked = (from: number): boolean => from >= trims[0] - 1e-6 && from < total - trims[1] - 1e-6;
+  const along = [0];
+  for (let i = 1; i < n; i++) {
+    along.push(along[i - 1]! + Math.hypot(points[i * 2]! - points[i * 2 - 2]!, points[i * 2 + 1]! - points[i * 2 - 1]!));
+  }
   const normals = Array.from({ length: n - 1 }, (_, i): Offset => {
     const length = along[i + 1]! - along[i]!;
     return [
@@ -170,18 +147,31 @@ function addRibbon(
   joints.forEach((joint, i) => {
     if (!joint) addDisc(out, points[i * 2]!, points[i * 2 + 1]!, half, color);
   });
-  // Each segment has its own vertices, because the marking code changes between segments.
+  // Each segment has its own vertices, because the ends of two plain rectangles differ.
   for (let i = 0; i + 1 < n; i++) {
-    const c = marked(along[i]!) ? code : 0;
     const at = (k: number, side: 1 | -1): number => {
       const [ox, oz] = joints[k] ?? normals[i]!;
       return out.vertex(points[k * 2]! + ox * side, 0, points[k * 2 + 1]! + oz * side, 0, 1, 0, color, [
-        half * side, along[k]!, half, c,
+        half * side, along[k]!, half, code,
       ]);
     };
     // Offsets point to the right of the direction of travel.
     out.quad(at(i, 1), at(i + 1, 1), at(i + 1, -1), at(i, -1));
   }
+}
+
+/** Lets a road end a little behind the block border. Else rounding leaves hairlines to the other half of the road. */
+function closeBorderSeam(points: number[]): void {
+  const extend = (end: number, from: number): void => {
+    const x = points[end]!, z = points[end + 1]!;
+    if (!onBorder(x, z)) return;
+    const dx = x - points[from]!, dz = z - points[from + 1]!, length = Math.hypot(dx, dz);
+    points[end] = x + (dx / length) * SEAM;
+    points[end + 1] = z + (dz / length) * SEAM;
+  };
+  const last = points.length - 2;
+  extend(0, 2);
+  extend(last, last - 2);
 }
 
 function withoutRepeats(points: FlatPoints): number[] {
@@ -190,30 +180,6 @@ function withoutRepeats(points: FlatPoints): number[] {
     if (Math.hypot(points[i]! - out.at(-2)!, points[i + 1]! - out.at(-1)!) > 0.05) out.push(points[i]!, points[i + 1]!);
   }
   return out;
-}
-
-/** Inserts points where markings start and stop. */
-function splitAt(line: readonly number[], trims: readonly [number, number]) {
-  let total = 0;
-  for (let i = 2; i < line.length; i += 2) total += Math.hypot(line[i]! - line[i - 2]!, line[i + 1]! - line[i - 1]!);
-  const cuts = [trims[0], total - trims[1]].filter((c) => c > 0.01 && c < total - 0.01).sort((a, b) => a - b);
-  const points = [line[0]!, line[1]!];
-  const along = [0];
-  let walked = 0;
-  for (let i = 2; i < line.length; i += 2) {
-    const ax = line[i - 2]!, az = line[i - 1]!, bx = line[i]!, bz = line[i + 1]!;
-    const length = Math.hypot(bx - ax, bz - az);
-    for (const cut of cuts) {
-      if (cut <= walked + 0.01 || cut >= walked + length - 0.01) continue;
-      const t = (cut - walked) / length;
-      points.push(ax + (bx - ax) * t, az + (bz - az) * t);
-      along.push(cut);
-    }
-    walked += length;
-    points.push(bx, bz);
-    along.push(walked);
-  }
-  return { points, along, total };
 }
 
 type Offset = readonly [x: number, z: number];

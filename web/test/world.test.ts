@@ -14,7 +14,8 @@ import { buildBlock } from '../src/world/build/buildBlock';
 import type { Look } from '../src/world/build/facades';
 import { ACCENTS, DESIGNS, FRAMES, LAYOUT_COUNT, PERIOD, Tile, designsFor, layoutTable, lookCode, planLooks, planWall, tileAt, wallCode } from '../src/world/build/facades';
 import { LAYERS, TILE_SIZE, paintAtlas } from '../src/world/facadeAtlas';
-import { Marking } from '../src/world/build/ground';
+import type { PaintedLine } from '../src/world/build/markings';
+import { DASH_PERIOD, Marking, planMarkings } from '../src/world/build/markings';
 import type { MeshData } from '../src/world/build/payload';
 import { PropKind, SURFACE_SIZE, transferables } from '../src/world/build/payload';
 import { rasterize, simplifyRing, triangulate } from '../src/world/build/polygon';
@@ -124,26 +125,6 @@ describe('block building', () => {
     }
   });
 
-  it('stops markings at an equal junction and runs them through a yard entrance', () => {
-    const markedLength = (roads: Road[]): number => {
-      const { asphalt } = buildBlock(block({ roads }));
-      const d = asphalt!.detail!;
-      let length = 0;
-      // Every segment is a quad of four vertices with the same code.
-      for (let i = 0; i + 15 < d.length; i += 4) {
-        if (Math.floor(d[i + 3]! / 16) !== Marking.TwoWay || d[i]! <= 0 || d[i + 4]! <= 0) continue;
-        length += Math.abs(d[i + 5]! - d[i + 1]!);
-      }
-      return length;
-    };
-    const main = [road([100, 200, 200, 200], { endNode: 1 }), road([200, 200, 300, 200], { startNode: 1 })];
-    const side = (over: Partial<Road>): Road => road([200, 200, 200, 300], { startNode: 1, ...over });
-    expect(markedLength(main)).toBeCloseTo(200);
-    expect(markedLength([...main, side({ class: RoadClass.Service, lanes: 1 })])).toBeCloseTo(200);
-    // Each of the three arms has 100 m and loses half the other road (6 m) and 1.5 m.
-    expect(markedLength([...main, side({})])).toBeCloseTo(300 - 3 * 7.5);
-  });
-
   it('knows the surface under a point', () => {
     const { surface } = buildBlock(
       block({
@@ -240,7 +221,7 @@ describe('block building', () => {
     const dir = `${cities}${id}/blocks/`;
     for (const file of readdirSync(dir)) {
       const payload = buildBlock(decodeBlock(new Uint8Array(readFileSync(dir + file))));
-      const meshes = [payload.ground, payload.asphalt, ...payload.cells.flatMap((c) => [c.near, c.far])];
+      const meshes = [payload.ground, payload.asphalt, payload.markings, ...payload.cells.flatMap((c) => [c.near, c.far])];
       for (const m of meshes) {
         if (!m) continue;
         expect(m.position.some((v) => !Number.isFinite(v))).toBe(false);
@@ -250,6 +231,89 @@ describe('block building', () => {
       expect(new Set(buffers).size).toBe(buffers.length);
     }
   }, 60_000);
+});
+
+describe('lane markings', () => {
+  const lengthOf = ({ points }: PaintedLine): number =>
+    points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - points[i]![0], p[1] - points[i]![1]), 0);
+  const total = (lines: PaintedLine[], style: number, where: (z: number) => boolean = () => true): number =>
+    lines.filter((l) => l.style === style && where(l.points[0]![1])).reduce((sum, l) => sum + lengthOf(l), 0);
+  const main = [road([100, 200, 200, 200], { endNode: 1 }), road([200, 200, 300, 200], { startNode: 1 })];
+  const side = (over: Partial<Road> = {}): Road => road([200, 200, 200, 300], { startNode: 1, ...over });
+
+  it('runs through a yard entrance and stops lane lines at a crossing street', () => {
+    expect(total(planMarkings(main), Marking.Double)).toBeCloseTo(200);
+    expect(total(planMarkings([...main, side({ class: RoadClass.Service, lanes: 1 })]), Marking.Double)).toBeCloseTo(200);
+    // Each of the three arms has 100 m and loses half the other road (6 m) and 1.5 m.
+    expect(total(planMarkings([...main, side()]), Marking.Double)).toBeCloseTo(300 - 3 * 7.5);
+  });
+
+  it('opens the edge line only on the side where the other street comes in', () => {
+    const lines = planMarkings([...main, side()]);
+    expect(total(lines, Marking.Solid, (z) => z < 200)).toBeCloseTo(200, 1);
+    // The side street is 12 m wide and its carriageway may be entered by 0.3 m on both sides.
+    const south = lines.filter((l) => l.style === Marking.Solid && l.points.every((p) => Math.abs(p[1] - 205.75) < 0.01));
+    expect(south.reduce((sum, l) => sum + lengthOf(l), 0)).toBeCloseTo(200 - 11.4, 0);
+  });
+
+  it('has no line inside the fork of two streets, and none is covered by a road', () => {
+    const fork = [
+      road([100, 200, 200, 200], { endNode: 1, oneway: true }),
+      road([200, 200, 300, 200], { startNode: 1, oneway: true }),
+      road([200, 200, 300, 240], { startNode: 1, oneway: true }),
+    ];
+    for (const line of planMarkings(fork)) {
+      for (const other of fork.slice(1)) {
+        if (other === line.road || line.road === fork[0] || line.style === Marking.Dash) continue;
+        const [ax, az, bx, bz] = other.points as [number, number, number, number];
+        for (const [x, z] of line.points) {
+          const length = Math.hypot(bx - ax, bz - az), t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length;
+          const across = Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / length;
+          if (t > 0 && t < length) expect(across).toBeGreaterThan(6 - 0.35);
+        }
+      }
+    }
+    // The round end of a road once covered the lines of the next one, so no carriageway may carry any.
+    const { asphalt, markings } = buildBlock(block({ roads: fork }));
+    const codes = (mesh: MeshData): number[] => [...mesh.detail!].filter((_, i) => i % 4 === 3).map((c) => Math.floor(c / 16));
+    expect(new Set(codes(asphalt!))).toEqual(new Set([Marking.None]));
+    expect(codes(markings!)).not.toContain(Marking.None);
+  });
+
+  it('keeps lane lines out of a crossing and behind a stop line', () => {
+    const points = [
+      { kind: PointKind.Crossing, x: 200, z: 200, heading: 0, node: 1 }, { kind: PointKind.TrafficSignal, x: 300, z: 200, heading: 0, node: 2 },
+    ];
+    const roads = [main[0]!, road([200, 200, 300, 200], { startNode: 1, endNode: 2 })];
+    const xs = planMarkings(roads, points).filter((l) => l.style === Marking.Double).map((l) => [l.points[0]![0], l.points.at(-1)![0]]);
+    expect(xs.flat().map((x) => +x.toFixed(2))).toEqual([100, 197.8, 202.2, 294.4]);
+  });
+
+  it.each([4, 11, 13, 31, 100])('paints only whole dashes on %i m of road', (length) => {
+    const lines = planMarkings([road([100, 200, 100 + length, 200], { oneway: true, lanes: 2 })]).filter((l) => l.style === Marking.Dash);
+    expect(lines).toHaveLength(length < DASH_PERIOD / 2 ? 0 : 1);
+    for (const { points } of lines) {
+      expect(points[0]![2] % DASH_PERIOD).toBeCloseTo(0);
+      expect(points.at(-1)![2] / DASH_PERIOD).toBeCloseTo(Math.round(length / DASH_PERIOD));
+    }
+  });
+
+  it.each(readdirSync(fileURLToPath(new URL('../public/cities/', import.meta.url))))(
+    'leaves no scraps of paint in %s',
+    (id) => {
+      const dir = fileURLToPath(new URL(`../public/cities/${id}/blocks/`, import.meta.url));
+      const scraps: string[] = [];
+      for (const file of readdirSync(dir)) {
+        const { roads, points } = decodeBlock(new Uint8Array(readFileSync(dir + file)));
+        for (const line of planMarkings(roads, points)) {
+          const whole = line.road.points.slice(2).reduce((sum, v, i, p) => (i % 2 ? sum : sum + Math.hypot(v - line.road.points[i]!, p[i + 1]! - line.road.points[i + 1]!)), 0);
+          // A short road has short lines, which its neighbours continue.
+          if (lengthOf(line) < Math.min(1, whole * 0.3)) scraps.push(`${file} ${line.points[0]} ${lengthOf(line).toFixed(2)} of ${whole.toFixed(1)}`);
+        }
+      }
+      expect(scraps).toEqual([]);
+    },
+  );
 });
 
 describe('facades', () => {

@@ -26,7 +26,7 @@ export interface WorldMaterials {
 }
 
 /** Drawing order of the flat layers. Everything else has 0 and is drawn later. */
-export const RenderOrder = { Sky: -10, Plain: -9, Ground: -8, Asphalt: -7, Contact: -4 } as const;
+export const RenderOrder = { Sky: -10, Plain: -9, Ground: -8, Asphalt: -7, Markings: -6.5, Contact: -4 } as const;
 
 const COMMON = /* glsl */ `
 uniform float uNight;
@@ -122,7 +122,7 @@ totalEmissiveRadiance += uSky * (water * (0.08 + 0.6 * grazing));
 diffuseColor.rgb *= (1.0 - 0.6 * water * grazing) * (1.0 - 0.28 * uWet * (1.0 - water));
 `;
 
-/** Lane markings. vDetail: metres to the right of the centre, metres along, half width, code (build/ground.ts). */
+/** Lane markings. vDetail: metres to the right of the line, metres along, half width, code (build/markings.ts). */
 const ASPHALT = /* glsl */ `
 diffuseColor.rgb *= 0.88 + 0.16 * noise(vWorld.xz * 0.6) + 0.10 * noise(vWorld.xz * 0.06);
 vec2 size = max(fwidth(vDetail.xy), 1e-4);
@@ -130,22 +130,14 @@ float code = floor(vDetail.w + 0.5);
 float style = floor(code / 16.0);
 if (style > 0.5) {
   float across = vDetail.x;
-  float lanes = max(code - style * 16.0, 1.0);
-  float lane = 2.0 * vDetail.z / lanes;
-  float dash = band(fract(vDetail.y / 9.0), 0.0, 0.34, size.y / 9.0);
-  float near = floor((across + vDetail.z) / lane + 0.5);
-  float separator = near > 0.5 && near < lanes - 0.5 ? line(across + vDetail.z - near * lane, 0.07, size.x) : 0.0;
-  float edge = line(abs(across) - vDetail.z + 0.25, 0.07, size.x);
   float paint = 0.0;
   vec3 paintColor = vec3(0.72, 0.72, 0.69);
   if (style < 1.5) {
-    float centre = across - (floor(lanes / 2.0) * lane - vDetail.z);
-    float solid = lanes > 3.5 ? line(abs(centre) - 0.16, 0.07, size.x) : line(centre, 0.07, size.x);
-    paint = max(edge, abs(centre) < lane * 0.5 ? solid : separator * dash);
+    paint = line(across, 0.07, size.x);
   } else if (style < 2.5) {
-    paint = max(edge, separator * dash);
+    paint = line(abs(across) - 0.16, 0.07, size.x);
   } else if (style < 3.5) {
-    paint = line(across, 0.06, size.x) * dash;
+    paint = line(across, 0.07, size.x) * band(fract(vDetail.y / 9.0), 0.333, 0.667, size.y / 9.0);
   } else if (style < 5.5) {
     if (style < 4.5) {
       float sleeper = band(fract(vDetail.y / 0.65), 0.0, 0.4, size.y / 0.65) * line(across, 1.3, size.x);

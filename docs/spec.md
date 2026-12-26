@@ -158,9 +158,12 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 - After `loadAround` that place stays loaded for 5 s even if the focus is elsewhere, so load first and then
   move the player. It rejects when a block still fails after three attempts.
 - A game day takes 24 minutes and starts at 10:00. `setTimeOfDay` jumps, and time goes on from there.
-- Ground, roads and water have no depth of their own. They are painted at y = 0 in `renderOrder` -10 to -7,
+- Ground, roads and water have no depth of their own. They are painted at y = 0 in `renderOrder` -10 to -6.5,
   so keep these numbers free, and draw decals on the road with a higher one. Traffic paints at -6, the taxi's
   stop ring at -5, the dark patches under cars and people (`world/contactShadow.ts`) at -4.
+- Road markings are lines of their own (`world/build/markings.ts`) above all carriageways, never part of the road below.
+  A line ends where it would run into another street, dashes are never cut, and lane lines leave room for crossings and
+  stop lines. A block does not know the streets of the next one, so a line may run into a street right behind a border.
 - World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`. There are two maps of 2048
   texels: a sharp one (3 cm) for about the first 27 m in front of the camera and a wide one (18 cm) up to about 150 m
   (`world/sunShadow.ts`). Whatever casts a shadow near the car is therefore drawn up to three times per frame.

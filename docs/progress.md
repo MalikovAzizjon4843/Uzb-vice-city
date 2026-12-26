@@ -234,3 +234,11 @@ Not checked yet:
 
 - FPS on the owner's computer. The wall shader does more than before.
 - A real phone, Safari and Firefox.
+
+## After stage 7B: road markings and tall glass buildings
+
+Road markings were painted by the carriageway itself. So the round end of each road covered the lines of the road before it,
+the dashes began anew on every piece between two junctions and were cut at its end, and edge lines stopped on both sides of a
+junction. Now they are lines of their own on a layer above all carriageways, with one more draw call per block.
+
+Known gap: a block does not know the streets of the next one, so near a block border a line can run into a junction.

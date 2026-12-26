@@ -5,9 +5,10 @@ import type { MapPoint, Road } from '../../contracts/block';
 export interface BlockPayload extends BlockIndex {
   readonly roads: readonly Road[];
   readonly points: readonly MapPoint[];
-  /** Ground cover and pavements, then carriageways with markings. Drawn in this order, without depth. */
+  /** Ground cover and pavements, then carriageways, then what is painted on them. Drawn in this order, without depth. */
   readonly ground: MeshData | null;
   readonly asphalt: MeshData | null;
+  readonly markings: MeshData | null;
   /** CELLS x CELLS, row by row from the north-west. */
   readonly cells: readonly CellPayload[];
   /** TRIM_CELLS x TRIM_CELLS in the same order: what stands out of the walls. */
@@ -71,6 +72,7 @@ export function transferables(p: BlockPayload): ArrayBuffer[] {
   };
   mesh(p.ground);
   mesh(p.asphalt);
+  mesh(p.markings);
   for (const c of p.cells) {
     mesh(c.near);
     mesh(c.far);

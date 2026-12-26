@@ -55,6 +55,7 @@ export class BlockView {
 
     this.#flat(payload.ground, materials.ground, RenderOrder.Ground);
     this.#flat(payload.asphalt, materials.asphalt, RenderOrder.Asphalt);
+    this.#flat(payload.markings, materials.asphalt, RenderOrder.Markings);
 
     const side = BLOCK_SIZE / CELLS;
     payload.cells.forEach((c, i) => {
