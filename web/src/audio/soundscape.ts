@@ -1,5 +1,5 @@
 import type { SoundMix } from './mix';
-import { birdsLoop, crash, createRandom, cricketsLoop, engineLoop, horn, noise, scream, thunder } from './samples';
+import { birdsLoop, crash, createRandom, cricketsLoop, engineLoop, horn, noise, scream, thump, thunder } from './samples';
 
 /** Seconds in which a sound follows the game. Short enough for the engine, long enough not to crackle. */
 const FOLLOW = 0.04;
@@ -44,6 +44,7 @@ export function createSampleBank() {
       horn: toBuffer(horn(RATE)),
       scream: toBuffer(scream(RATE, random)),
     } satisfies Record<Shout, AudioBuffer>,
+    thump: toBuffer(thump(RATE, random)),
     // Made in advance as well: one near, one far.
     thunder: [toBuffer(thunder(RATE, 0.85, random)), toBuffer(thunder(RATE, 0.15, random))] as const,
   };
@@ -146,6 +147,11 @@ export class Soundscape {
   crash(strength: number): void {
     // A light touch is duller and higher than a wreck.
     this.#once(this.#bank.shouts.crash, 0.95 * strength, 1.5 - 0.6 * strength);
+  }
+
+  /** A wheel on a kerb, strength 0..1. */
+  bump(strength: number): void {
+    this.#once(this.#bank.thump, 0.2 + 0.4 * strength, 1.12 - 0.2 * strength + 0.08 * this.#bank.random());
   }
 
   /** `sounds` has one entry for every one of PASSING_VOICES. */

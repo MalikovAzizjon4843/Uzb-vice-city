@@ -58,6 +58,7 @@ export function createAudio(
   let lastSpeed = target.speed;
   let acceleration = 0;
   let strikes = ctx.weather.strikes;
+  let bumps = target.bumps;
   let sinceCrash = CRASH_PAUSE;
 
   return {
@@ -77,6 +78,8 @@ export function createAudio(
       sinceCrash += frameDt;
       const struck = weather.strikes !== strikes;
       strikes = weather.strikes;
+      const bumped = target.bumps !== bumps;
+      bumps = target.bumps;
 
       ctx.debug.set('Sound', !button.on ? 'off' : (output?.audio.state ?? 'waits for a key'));
       if (output?.audio.state !== 'running') return;
@@ -104,6 +107,7 @@ export function createAudio(
         output.scene.crash(hit);
         sinceCrash = 0;
       }
+      if (bumped) output.scene.bump(target.bumpStrength);
       if (struck) output.scene.thunder(weather.strikeDistance);
     },
     dispose() {

@@ -147,6 +147,21 @@ export function crash(rate: number, random: Random): Samples {
   return normalize(out);
 }
 
+/** A tyre that hits a kerb stone: a dull knock and the rattle of the springs after it. */
+export function thump(rate: number, random: Random): Samples {
+  const out = new Float32Array(Math.round(rate * 0.28));
+  let low = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    low += (random() * 2 - 1 - low) * 0.14;
+    const knock = Math.sin(TAU * (62 * t + 1.1 * (1 - Math.exp(-t / 0.018)))) * Math.exp(-t / 0.05);
+    const springs = Math.sin(TAU * 148 * t) * Math.exp(-t / 0.03) * 0.3 + (t > 0.07 ? Math.sin(TAU * 95 * t) * Math.exp(-(t - 0.07) / 0.035) * 0.28 : 0);
+    out[i] = (knock + springs + low * 1.4 * Math.exp(-t / 0.03)) * Math.min(1, t / 0.002);
+  }
+  fadeOut(out, rate * 0.08);
+  return normalize(out);
+}
+
 /** Two reeds a third apart, like most car horns. */
 export function horn(rate: number): Samples {
   const out = new Float32Array(Math.round(rate * 0.55));
