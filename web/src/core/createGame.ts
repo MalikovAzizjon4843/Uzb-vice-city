@@ -5,6 +5,7 @@ import type { CityConfig } from '../contracts/city';
 import type { DebugSink, GameContext, GameSystem } from '../contracts/game';
 import { FIXED_DT } from '../contracts/units';
 import type { TaxiLedger } from '../contracts/taxi';
+import type { QualityName } from '../contracts/quality';
 import type { WeatherKind } from '../contracts/weather';
 import type { RaceApi } from '../contracts/race';
 import type { TrafficApi } from '../contracts/traffic';
@@ -18,9 +19,7 @@ import { createWeather } from '../weather/weather';
 import { createWorld } from '../world';
 import { FixedStepClock } from './fixedStep';
 import { createPhysicsWorld, loadRapier } from './physics';
-
-/** Above this the extra pixels cost more than they show. */
-const MAX_PIXEL_RATIO = 2;
+import { Quality } from './quality';
 
 /** The debug panel hooks in here without the loop knowing about it. */
 export interface FrameProbe extends DebugSink {
@@ -35,6 +34,8 @@ export interface Game {
   metresDriven(): number;
   /** For the connection to the race server. */
   readonly race: RaceApi;
+  /** Set its `choice` from the menu. */
+  readonly quality: Quality;
   dispose(): void;
 }
 
@@ -44,9 +45,11 @@ export interface GameOptions {
   readonly weather: WeatherKind | null;
   /** Books taxi rides. */
   readonly ledger: TaxiLedger;
+  /** Another level of quality is drawn from now on. */
+  readonly qualityChanged: (name: QualityName) => void;
 }
 
-export async function createGame(host: HTMLElement, city: CityConfig, { probe, weather: forced, ledger }: GameOptions): Promise<Game> {
+export async function createGame(host: HTMLElement, city: CityConfig, { probe, weather: forced, ledger, qualityChanged }: GameOptions): Promise<Game> {
   // Undone in reverse order, also when creation fails half way.
   const cleanups: (() => void)[] = [];
   const dispose = (): void => {
@@ -63,12 +66,16 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
       renderer.domElement.remove();
     });
 
+    const quality = new Quality(browserStorage(), window.matchMedia('(pointer: coarse)').matches ? 'low' : 'medium', (name) => {
+      resize();
+      qualityChanged(name);
+    });
     const scene = new Scene();
     const camera = new PerspectiveCamera(60, 1, 0.1, 3000);
     const resize = (): void => {
       const width = Math.max(1, host.clientWidth);
       const height = Math.max(1, host.clientHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.settings.pixelRatio));
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -84,7 +91,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
 
     const debug: DebugSink = probe ?? { enabled: false, set: () => {} };
     const weather = createWeather({ forced });
-    const ctx: GameContext = { city, scene, camera, renderer, rapier, physics, weather: weather.state, debug };
+    const ctx: GameContext = { city, scene, camera, renderer, rapier, physics, weather: weather.state, quality: quality.settings, debug };
 
     const world = await createWorld(ctx);
     cleanups.push(() => world.dispose());
@@ -130,18 +137,29 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
         for (const s of systems) s.postPhysics?.();
         if (vehicle.state.wheelsOnGround > 1) metres += Math.abs(vehicle.state.speed) * FIXED_DT;
       }
+      quality.frame(frameDt * 1000);
       const { x, z } = vehicle.state.position;
       world.setFocus(x, z);
       for (const s of systems) s.update?.(frameDt, clock.alpha);
+      debug.set('Quality', `${quality.settings.name}${quality.choice === 'auto' ? ' (auto)' : ''}`);
       renderer.info.reset();
       renderer.render(scene, camera);
       probe?.frame(renderer, now, performance.now() - started);
     });
     cleanups.push(() => void renderer.setAnimationLoop(null));
 
-    return { setCar: (carId) => vehicle.setCar(carId), metresDriven: () => metres, race, dispose };
+    return { setCar: (carId) => vehicle.setCar(carId), metresDriven: () => metres, race, quality, dispose };
   } catch (error) {
     dispose();
     throw error;
+  }
+}
+
+/** Reading the property alone throws where the browser forbids it. */
+function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
   }
 }

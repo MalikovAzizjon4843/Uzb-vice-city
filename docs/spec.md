@@ -153,6 +153,10 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 - World: `loadAround` resolves only when colliders exist too, so the car never appears inside a wall that
   has not loaded. Block work (fetch, decode, meshes) belongs in a Web Worker. Roads have no colliders:
   they lie on the ground plane.
+- `ctx.quality` (`web/src/contracts/quality.ts`) is the level of graphics as plain numbers that change in place: pixel
+  ratio, shadow maps, share of trees, cars and people. Whoever draws something reads it every frame or step. Only
+  `core/quality.ts` writes it, from the menu or, on "auto", from the frame time: down within about 5 s when a picture
+  takes longer than 22 ms, up after 9 s of smooth ones. A level that was too slow is not tried again for a minute, then two.
 - World loads blocks within 900 m of the focus and frees them beyond 1100 m. Fog ends at `weather.visibility`,
   900 m at most, so nothing appears in the open. Cells of 256 m within 260 m of the focus show detailed meshes, the rest simple ones.
 - After `loadAround` that place stays loaded for 5 s even if the focus is elsewhere, so load first and then
@@ -226,7 +230,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 - A traffic car is kinematic until something is about to hit it. Then it becomes a dynamic body, and when it has
   come to rest upright it drives back to its lane.
 - Pedestrians have no colliders. They react to the player's position and speed, and cars brake for them.
-- Cars and people appear and disappear out of sight or far away. Their number follows the hour and the weather;
+- Cars and people appear and disappear out of sight or far away. Their number follows the hour, the weather and the level of graphics;
   touch devices get about half. Limits are in `traffic/index.ts`.
 - `TrafficApi.setActive(false)` empties the streets for a race. Traffic lights go on.
 - Extra debug lines: `ctx.debug.set('Blocks', 9)`.

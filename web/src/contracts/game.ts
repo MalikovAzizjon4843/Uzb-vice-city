@@ -1,6 +1,7 @@
 import type * as RapierModule from '@dimforge/rapier3d-compat';
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { CityConfig } from './city';
+import type { QualitySettings } from './quality';
 import type { WeatherState } from './weather';
 
 export type Rapier = typeof RapierModule;
@@ -16,6 +17,8 @@ export interface GameContext {
   readonly physics: RapierModule.World;
   /** Read it every frame or step. Only web/src/weather changes it. */
   readonly weather: WeatherState;
+  /** Changes in place when the player or the frame time picks another level. Read it every frame or step. */
+  readonly quality: QualitySettings;
   readonly debug: DebugSink;
 }
 
