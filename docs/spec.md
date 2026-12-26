@@ -160,8 +160,12 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 - A game day takes 24 minutes and starts at 10:00. `setTimeOfDay` jumps, and time goes on from there.
 - Ground, roads and water have no depth of their own. They are painted at y = 0 in `renderOrder` -10 to -7,
   so keep these numbers free, and draw decals on the road with a higher one. Traffic paints at -6, the taxi's
-  stop ring at -5.
-- World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`.
+  stop ring at -5, the dark patches under cars and people (`world/contactShadow.ts`) at -4.
+- World turns on `renderer.shadowMap`. Meshes that should cast a shadow set `castShadow`. There are two maps of 2048
+  texels: a sharp one (3 cm) for about the first 27 m in front of the camera and a wide one (18 cm) up to about 150 m
+  (`world/sunShadow.ts`). Whatever casts a shadow near the car is therefore drawn up to three times per frame.
+- World sets tone mapping (ACES) for everything lit. Sky, fog and other shaders of our own are painted in their final
+  colours. A bright glow turns pale under it, so lamps use pure colours and little intensity.
 - Signals and trees mapped on a carriageway are moved to its edge. Parks and forests also get trees that are
   not in the map data. Traffic signals are
   drawn and switched by the traffic module.

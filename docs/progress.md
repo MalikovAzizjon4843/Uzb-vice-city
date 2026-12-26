@@ -9,6 +9,7 @@
 | 4. Backend: accounts, garage, wallet | done, see what is not checked |
 | 5. Online race | |
 | 6. Second city | done, see what is not checked |
+| 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | A done, waits for the owner's opinion |
 
 ## Stage 0
 
@@ -193,3 +194,22 @@ Not checked yet:
 
 - The race circuits by driving them. Tests check that they are clear of buildings and have a straight grid.
 - FPS on the owner's computer, a real phone, Safari and Firefox.
+
+## Stage 7A: light and shadow
+
+Done: a sharp shadow map near the camera and a wide one behind it, a smooth filter without steps, dark patches where
+cars and people touch the ground, darker feet of walls, ACES tone mapping, a warmer sun. Compared
+with the state before from the same places in both cities, by day, evening and night, and looked at in every weather.
+At the start in the first city: 127 draw calls and 634 000 triangles instead of 99 and 463 000. The most seen in the
+18 pictures and in a short drive was 141 draw calls and 662 000 triangles.
+
+Known gaps:
+
+- Shadows end about 150 m in front of the camera.
+- Some buildings of the second city overlap in the map data, and their walls flicker where they lie in one plane.
+
+Not checked yet:
+
+- FPS on the owner's computer. Shadows cost more than before: two maps instead of one, nine texture reads instead of five.
+- A real phone, Safari and Firefox.
+- A race with ten cars and the taxi's stop ring under the new light. Before this a race took at most 191 draw calls.
