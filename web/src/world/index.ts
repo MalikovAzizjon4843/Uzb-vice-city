@@ -16,6 +16,7 @@ import { loadManifest } from './loadManifest';
 import { createMaterials } from './materials';
 import { PropField } from './propField';
 import { createPropGeometries } from './propGeometry';
+import { SkyReflections } from './reflections';
 import { RoadIndex } from './roadIndex';
 import { createSky } from './sky';
 
@@ -52,6 +53,8 @@ export const createWorld: CreateWorld = async (ctx) => {
   let timeOfDay = START_HOUR;
   let treeShare = quality.trees;
   sky.setConditions(timeOfDay, weather);
+  const reflections = new SkyReflections(ctx.renderer);
+  reflections.paint(sky.surroundings);
 
   const removeColliders = (colliders: readonly Collider[]): void => {
     for (const c of colliders) physics.removeCollider(c, false);
@@ -139,9 +142,11 @@ export const createWorld: CreateWorld = async (ctx) => {
     get darkness() {
       return sky.darkness;
     },
+    reflections: reflections.texture,
     update(frameDt) {
       timeOfDay = wrapHours(timeOfDay + frameDt / SECONDS_PER_HOUR);
       sky.setConditions(timeOfDay, weather);
+      reflections.update(frameDt, sky.surroundings);
       streamer.pump(INSTALL_BUDGET_MS);
       for (const { view } of streamer.views.values()) view.update(focus.x, focus.z);
       if (treeShare !== quality.trees) {
@@ -159,6 +164,7 @@ export const createWorld: CreateWorld = async (ctx) => {
       listeners.clear();
       streamer.dispose();
       loader.dispose();
+      reflections.dispose();
       sky.dispose();
       field.dispose();
       models.dispose();

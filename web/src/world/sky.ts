@@ -10,6 +10,7 @@ import { Ground } from './build/ground';
 import { daylightAt, smoothstep } from './daylight';
 import type { WorldMaterials } from './materials';
 import { RenderOrder } from './materials';
+import type { Surroundings } from './reflections';
 import { CitySunShadow, smoothShadowEdges } from './sunShadow';
 
 const EXPOSURE = 1.12;
@@ -83,6 +84,8 @@ void main() {
 
 export interface Sky {
   readonly darkness: number;
+  /** What shiny things mirror. */
+  readonly surroundings: Surroundings;
   /** Time and weather to light, haze and wet ground. */
   setConditions(hours: number, weather: WeatherState): void;
   /** Texels on each side of a map, and the radius of the wide one. */
@@ -153,7 +156,18 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
   const scratch = new Color();
   let darkness = 0;
 
+  const surroundings: Surroundings = {
+    top: skyUniforms.uTop.value,
+    horizon: fog.color,
+    sun: skyUniforms.uSun.value,
+    sunColor: new Color(),
+    get darkness() {
+      return darkness;
+    },
+  };
+
   return {
+    surroundings,
     get darkness() {
       return darkness;
     },
@@ -209,6 +223,7 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
       light.intensity = (isSun ? 3.8 : 2) * height * direct;
       light.color.copy(isSun ? DAY.light : NIGHT.light);
       if (isSun) light.color.lerp(DUSK.light, day.glow);
+      surroundings.sunColor.copy(light.color).multiplyScalar(isSun ? height * direct : 0);
       ambient.color.copy(skyUniforms.uTop.value).lerp(fog.color, 0.75).lerp(NIGHT_AMBIENT, 0.75 * darkness);
       ambient.groundColor.set(DRY_GROUND).lerp(ambient.color, 0.35).multiplyScalar(0.7 - 0.25 * darkness);
       // What the clouds take from the sun comes back from the whole sky, but not all of it.
