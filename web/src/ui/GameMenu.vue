@@ -69,7 +69,9 @@ watch(race.results, (results) => {
 
 const listeners = new AbortController();
 onMounted(() => {
-  if (invitation) {
+  // A phone may throw a page away in the background and load it again.
+  if (race.restore()) void showRace();
+  else if (invitation) {
     race.join(invitation);
     void showRace();
   }

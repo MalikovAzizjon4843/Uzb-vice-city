@@ -41,6 +41,7 @@ document.addEventListener(
   'visibilitychange',
   () => {
     if (status.value === 'ready') pause.hidden(document.hidden);
+    if (!document.hidden) race.value?.wake();
   },
   { signal: sight.signal },
 );

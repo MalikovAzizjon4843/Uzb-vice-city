@@ -338,7 +338,8 @@ Not checked yet:
 Done: `npm run share`; the server serves the built game next to `/api`; tests with the headers of a proxy for the secure
 cookie, the player's own address in the login limit and the origin of a WebSocket; on phones a hint to turn the phone,
 bigger buttons that fit under browser bars, automatic quality from the lowest level, and a pause in the background;
-`server/Dockerfile` and `compose.prod.yaml`.
+`server/Dockerfile` and `compose.prod.yaml`. Whoever loses the connection keeps the seat in the race room for 3 minutes and in a
+running race for 30 s, and gets back without doing anything, also after the phone has loaded the page again.
 
 Checked: Chromium with emulated touch at 844x390, 740x304, 568x320 and 360x740: nothing overlaps. Through an https proxy
 of our own: gas and wheel with two fingers, pause and sound in the background and after it, sign-up with a secure cookie, the
@@ -346,8 +347,6 @@ race lobby over `wss`. The production containers start healthy, the server used 
 
 Known gaps:
 
-- A phone may cut the connection of a page in the background. The player is then out of the race room, and a room without
-  players is gone, also while its host sends the invitation from another app.
 - The login limit counts every IPv6 address by itself, though one home has very many of them.
 - `compose.prod.yaml` has no https, no backups and no monitoring. They depend on where the game will run.
 

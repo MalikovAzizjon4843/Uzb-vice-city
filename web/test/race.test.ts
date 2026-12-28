@@ -5,6 +5,8 @@ import { countdown, raceTime } from '../src/race/readout';
 import { DELAY, Rival } from '../src/race/rival';
 import { ServerClock } from '../src/race/serverClock';
 import type { RaceSession } from '../src/race/session';
+import type { Seat, SeatStore } from '../src/race/seat';
+import { browserSeat } from '../src/race/seat';
 import { createRaceSession } from '../src/race/session';
 import { Track } from '../src/race/track';
 
@@ -90,13 +92,15 @@ it('writes times and counts down', () => {
 
 describe('race session', () => {
   const sent: RaceClientMessage[] = [];
-  const game = { begin: vi.fn(), positions: vi.fn(), moveBack: vi.fn(), closing: vi.fn(), end: vi.fn() };
+  const game = { begin: vi.fn(), positions: vi.fn(), moveBack: vi.fn(), closing: vi.fn(), setConnected: vi.fn(), end: vi.fn() };
+  let kept: Seat | null;
+  const store: SeatStore = { load: () => kept, save: (seat) => void (kept = seat) };
   let socket: WebSocket;
   let session: RaceSession;
 
   const hear = (message: RaceServerMessage): void => socket.onmessage!({ data: JSON.stringify(message) } as MessageEvent);
-  const room = (running = false): RaceServerMessage => ({
-    type: 'room', code: 'ABCDE', you: 1, host: 1, raceId: route.id, bots: 1, open: true, running,
+  const room = (running = false, racing = running): RaceServerMessage => ({
+    type: 'room', code: 'ABCDE', you: 1, seat: 'secret', host: 1, raceId: route.id, bots: 1, open: true, running, racing, away: [],
     racers: [{ id: 1, name: 'Men', carId: 'lochin', bot: false }],
   });
   const lobby: RaceServerMessage = { type: 'lobby', cityId: 'sandbox', name: 'Men', races: [], rooms: [] };
@@ -109,9 +113,11 @@ describe('race session', () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     sent.length = 0;
+    kept = null;
     session = createRaceSession({
       cityId: 'sandbox',
       game,
+      store,
       connect: () => {
         socket = { readyState: WebSocket.OPEN, send: (text: string) => sent.push(JSON.parse(text)), close: vi.fn() } as unknown as WebSocket;
         return socket;
@@ -148,17 +154,120 @@ describe('race session', () => {
     expect(game.positions).not.toHaveBeenCalled();
   });
 
-  it('gives the city back when the connection breaks, and stops pinging', () => {
+  const RESUME = { type: 'resume', cityId: 'sandbox', code: 'ABCDE', seat: 'secret' };
+  const breaks = (code = 1006): void => socket.onclose!({ code } as CloseEvent);
+  const answers = (): void => void socket.onopen!(new Event('open'));
+  /** Connected and in a room. */
+  const sit = (running = false): void => {
     session.open();
-    socket.onopen!(new Event('open'));
-    hear(room(true));
-    hear(start);
-    socket.onclose!({} as CloseEvent);
-    expect(game.end).toHaveBeenCalledOnce();
+    answers();
+    hear(room(running));
+    if (running) hear(start);
+  };
+
+  it('is lost at once when the player was in no room', () => {
+    session.open();
+    answers();
+    hear(lobby);
+    breaks();
     expect(session.status.value).toBe('lost');
     const before = sent.length;
     vi.advanceTimersByTime(60_000);
     expect(sent.length).toBe(before);
+  });
+
+  it('gets back to its seat by itself and keeps the room in sight', () => {
+    sit();
+    breaks();
+    expect([session.status.value, session.room.value?.code]).toEqual(['returning', 'ABCDE']);
+    sent.length = 0;
+    // The first attempt fails as well.
+    vi.advanceTimersByTime(600);
+    breaks();
+    vi.advanceTimersByTime(1100);
+    answers();
+    expect(sent[0]).toEqual(RESUME);
+    hear(room());
+    expect(session.status.value).toBe('open');
+  });
+
+  it('holds the car while a race is cut off and goes on with the same race', () => {
+    sit(true);
+    breaks();
+    expect(game.setConnected).toHaveBeenLastCalledWith(false);
+    expect(game.end).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
+    answers();
+    hear(room(true));
+    hear(start);
+    expect(game.setConnected).toHaveBeenLastCalledWith(true);
+    expect(game.begin).toHaveBeenCalledOnce();
+    expect(session.racing.value).toBe(true);
+  });
+
+  it('gives the city back when the race went on without the player', () => {
+    sit(true);
+    breaks();
+    vi.advanceTimersByTime(600);
+    answers();
+    hear(room(true, false));
+    expect(game.end).toHaveBeenCalledOnce();
+    expect([session.racing.value, session.room.value?.code]).toEqual([false, 'ABCDE']);
+  });
+
+  it('gives up after three minutes', () => {
+    sit(true);
+    for (let t = 0; t < 200; t += 5) {
+      breaks();
+      vi.advanceTimersByTime(5000);
+    }
+    expect(session.status.value).toBe('lost');
+    expect(game.end).toHaveBeenCalledOnce();
+    expect(kept).toBeNull();
+  });
+
+  it('leaves the seat to another page that has taken it', () => {
+    sit();
+    breaks(4001);
+    expect(session.status.value).toBe('lost');
+  });
+
+  it('notices after a sleep that the connection is dead', () => {
+    sit();
+    const asleep = socket;
+    session.wake();
+    vi.advanceTimersByTime(3600);
+    expect(socket).not.toBe(asleep);
+    answers();
+    expect(sent.at(-1)).toEqual(RESUME);
+
+    // And leaves one alone that answers.
+    hear(room());
+    const alive = socket;
+    session.wake();
+    hear({ type: 'pong', at: 0, now: 0 });
+    vi.advanceTimersByTime(3600);
+    expect(socket).toBe(alive);
+  });
+
+  it('takes its seat again after a reload, also in the middle of a race', () => {
+    expect(session.restore()).toBe(false);
+    kept = { cityId: 'elsewhere', code: 'ABCDE', secret: 'secret' };
+    expect(session.restore()).toBe(false);
+    kept = { cityId: 'sandbox', code: 'ABCDE', secret: 'secret' };
+    expect(session.restore()).toBe(true);
+    answers();
+    expect(sent[0]).toEqual(RESUME);
+    hear(room(true));
+    hear(start);
+    expect(game.begin).toHaveBeenCalledOnce();
+  });
+
+  it('gives the seat back when the player leaves on purpose', () => {
+    sit();
+    session.dispose();
+    expect(sent.at(-1)).toEqual({ type: 'leave' });
+    expect(kept).toBeNull();
   });
 
   it('stays connected in a room when the menu closes, and only then', () => {
@@ -171,4 +280,22 @@ describe('race session', () => {
     session.rest();
     expect(session.status.value).toBe('closed');
   });
+});
+
+it('remembers a seat for three minutes', () => {
+  vi.useFakeTimers();
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  const store = browserSeat(() => storage as unknown as Storage);
+  const seat = { cityId: 'sandbox', code: 'ABCDE', secret: 'secret' };
+  expect(store.load()).toBeNull();
+  store.save(seat);
+  vi.advanceTimersByTime(170_000);
+  expect(store.load()).toEqual(seat);
+  vi.advanceTimersByTime(11_000);
+  expect(store.load()).toBeNull();
+  const broken = browserSeat(() => { throw new Error('no'); });
+  broken.save(seat);
+  expect(broken.load()).toBeNull();
+  vi.useRealTimers();
 });

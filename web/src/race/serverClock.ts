@@ -13,6 +13,11 @@ export class ServerClock {
     this.#offset = server - (sent + received) / 2;
   }
 
+  /** For a new connection, or after the phone has slept: the next sample counts, whatever it is. */
+  startAgain(): void {
+    this.#bestTrip = Infinity;
+  }
+
   /** The server's time at a local time. Before the first sample it is this computer's own clock. */
   at(local: number): number {
     return local + (this.#offset ?? Date.now() - performance.now());

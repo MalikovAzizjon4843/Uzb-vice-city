@@ -26,6 +26,7 @@ const RACE_PROBLEMS: Readonly<Record<RaceProblem, string>> = {
   room_full: "Xona to'la: 10 ta o'yinchi bor.",
   race_running: "Bu xonada poyga ketmoqda. Tugagach, qayta urinib ko'ring.",
   not_host: "Buni faqat xona egasi qila oladi.",
+  seat_lost: "Uzoq vaqt aloqa bo'lmadi, xonadagi joyingiz bo'shatildi.",
   server_full: "Server band. Birozdan keyin qayta urinib ko'ring.",
 };
 

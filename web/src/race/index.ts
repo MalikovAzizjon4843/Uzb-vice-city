@@ -46,6 +46,7 @@ export function createRace(ctx: GameContext, deps: RaceDeps): RaceApi {
     positions: (cars) => running?.positions(cars),
     moveBack: (to) => running?.moveBack(to),
     closing: (at) => running?.closing(at),
+    setConnected: (connected) => running?.setConnected(connected),
     end() {
       running?.dispose();
       running = null;
@@ -87,6 +88,7 @@ class Running {
   #placed = false;
   #held = true;
   #over = false;
+  #connected = true;
 
   constructor(ctx: GameContext, deps: RaceDeps, start: RaceStart, link: RaceLink) {
     this.#ctx = ctx;
@@ -153,8 +155,13 @@ class Running {
     this.#closesAt = at;
   }
 
+  setConnected(connected: boolean): void {
+    this.#connected = connected;
+    this.#deps.vehicle.hold(this.#held || !connected);
+  }
+
   fixedUpdate(): void {
-    if (!this.#held || !this.#placed || this.#link.now() < this.#startsAt) return;
+    if (!this.#held || !this.#connected || !this.#placed || this.#link.now() < this.#startsAt) return;
     this.#held = false;
     this.#deps.vehicle.hold(false);
   }
@@ -195,7 +202,7 @@ class Running {
   }
 
   #report(now: number): void {
-    if (this.#held || now - this.#lastReport < REPORT_EVERY) return;
+    if (this.#held || !this.#connected || now - this.#lastReport < REPORT_EVERY) return;
     this.#lastReport = now;
     const { position, heading, speed, steerAngle } = this.#deps.vehicle.state;
     this.#link.report({ at: now, x: position.x, z: position.z, heading, speed, steer: steerAngle });
@@ -219,7 +226,8 @@ class Running {
     const left = this.#closesAt === null ? null : Math.max(0, Math.ceil((this.#closesAt - now) / 1000));
     const time = raceTime((this.#finishedAt ?? now) - this.#startsAt);
     let notice = '';
-    if (finished) notice = left === null ? 'Marraga yetdingiz!' : `Marraga yetdingiz! Natijalar ko'pi bilan ${left} s ichida`;
+    if (!this.#connected) notice = 'Aloqa uzildi, qayta ulanmoqda…';
+    else if (finished) notice = left === null ? 'Marraga yetdingiz!' : `Marraga yetdingiz! Natijalar ko'pi bilan ${left} s ichida`;
     else if (this.#wrongFor > WRONG_WAY_SECONDS) notice = "Noto'g'ri yo'nalish, orqaga buriling";
     else if (left !== null) notice = `Poyga ${left} s dan keyin yopiladi`;
     this.#hud.show({
@@ -230,7 +238,7 @@ class Running {
       laps: this.#track.route.laps,
       time,
       notice,
-      alarm: !finished,
+      alarm: !finished || !this.#connected,
     });
     this.#hud.order(
       this.#order.flatMap((id) => {

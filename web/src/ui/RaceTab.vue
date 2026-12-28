@@ -72,6 +72,11 @@ async function copy(): Promise<void> {
     <button type="button" class="link" @click="race.open()">Qayta urinish</button>
   </p>
 
+  <section v-else-if="status === 'returning'">
+    <p role="status">Aloqa uzildi, xonangizga qayta ulanmoqda…</p>
+    <button type="button" @click="race.leave()">Xonani tark etish</button>
+  </section>
+
   <section v-else-if="racing">
     <p>Poyga ketmoqda.</p>
     <button type="button" @click="race.leave()">Poygani tark etish</button>
@@ -102,13 +107,14 @@ async function copy(): Promise<void> {
 
       <section>
         <h3>Xona <span class="room-code">{{ room.code }}</span></h3>
+        <p v-if="room.running" class="quiet">Poyga ketmoqda. Keyingisida qatnasha olasiz.</p>
         <div class="actions">
-          <button v-if="isHost" type="button" class="buy" @click="race.begin()">Poygani boshlash</button>
+          <button v-if="isHost" type="button" class="buy" :disabled="room.running" @click="race.begin()">Poygani boshlash</button>
           <button type="button" @click="copy">{{ copied ? 'Nusxa olindi' : 'Taklif havolasini nusxalash' }}</button>
         </div>
         <ul class="racers">
           <li v-for="r in room.racers" :key="r.id" :class="{ me: r.id === room.you }">
-            {{ r.name }}<small v-if="r.id === room.host">xona egasi</small><small>{{ findCar(r.carId).name }}</small>
+            {{ r.name }}<small v-if="r.id === room.host">xona egasi</small><small v-if="room.away.includes(r.id)">aloqa uzildi, joyi saqlanmoqda</small><small>{{ findCar(r.carId).name }}</small>
           </li>
           <li v-if="room.bots > 0" class="quiet">+ {{ Math.min(room.bots, 10 - room.racers.length) }} ta bot</li>
         </ul>
