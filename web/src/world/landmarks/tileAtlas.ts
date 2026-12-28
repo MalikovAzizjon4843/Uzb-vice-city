@@ -413,13 +413,7 @@ const PAINTS: Readonly<Record<Layer, Paint>> = {
     p.line([236, 232, 220], far - 0.4, 0.008);
     const hour = wrap(turn * 12) / 12, isQuarter = Math.abs(wrap(turn * 4)) < 0.1;
     p.inside([236, 232, 220], Math.max(Math.abs(hour) * far * 6.28 - (isQuarter ? 0.02 : 0.012), Math.abs(far - 0.325) - 0.045));
-    // Ten past ten.
-    for (const [at, long, wide] of [[10.17 / 12, 0.2, 0.02], [2 / 12, 0.31, 0.013]] as const) {
-      const c = Math.cos(at * Math.PI * 2), s = Math.sin(at * Math.PI * 2);
-      const along = dx * s + dy * c, off = dx * c - dy * s;
-      p.inside(GOLD, Math.max(Math.abs(off) - wide, along - long, -along - 0.05));
-    }
-    p.inside(GOLD, far - 0.03);
+    // The hands are drawn by the shader, because they move.
   },
 };
 

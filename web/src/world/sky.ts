@@ -197,6 +197,7 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
 
       uniforms.uSky.value.copy(fog.color).lerp(skyUniforms.uTop.value, 0.4);
       uniforms.uNight.value = darkness;
+      uniforms.uHours.value = hours;
       uniforms.uWet.value = wetness;
       skyUniforms.uDarkness.value = darkness;
       // Haze hides the shapes of clouds as well.

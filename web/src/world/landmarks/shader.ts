@@ -2,6 +2,17 @@ import { LAYER_SIZE, Layer, SCREEN_DEPTH } from './layers';
 
 const size = (layer: Layer): string => `vec2(${LAYER_SIZE[layer].map((v) => v.toFixed(2)).join(', ')})`;
 
+/** How much of a pixel a hand of a clock covers. `at` is the place on the dial from its middle, `turns` whole turns from the top. */
+export const LANDMARK_FUNCTIONS = /* glsl */ `
+float clockHand(vec2 at, float turns, float reach, float halfWidth, float pixel) {
+  float angle = fract(turns) * 6.2831853;
+  vec2 way = vec2(sin(angle), cos(angle));
+  float along = dot(at, way), off = dot(at, vec2(way.y, -way.x));
+  float outside = max(abs(off) - halfWidth, max(along - reach, -along - 0.05));
+  return clamp(0.5 - outside / pixel, 0.0, 1.0);
+}
+`;
+
 /**
  * Walls of famous buildings. vDetail: place on the tile. vLayer: which tile (layers.ts). vGlow: floodlight at night,
  * vLamp: its kind (Lamp in sculptor.ts).
@@ -36,6 +47,14 @@ if (layer == ${Layer.Screen} || layer == ${Layer.Fins}) {
   glass = wall.a * t.a;
 }
 color *= vColor.rgb;
+if (layer == ${Layer.Clock}) {
+  // Hands: turn from the top clockwise, length and half width, as shares of the tile.
+  const vec3 gold = vec3(0.71, 0.38, 0.045);
+  vec2 from = vDetail - 0.5;
+  float pixel = max(length(vec2(length(dx), length(dy))), 1e-4);
+  float hand = max(clockHand(from, uHours / 12.0, 0.21, 0.02, pixel), clockHand(from, uHours, 0.31, 0.013, pixel));
+  color = mix(color, gold, max(hand, clamp((0.03 - length(from)) / pixel + 0.5, 0.0, 1.0)));
+}
 
 // Glazed bricks are blue and shine, plain ones are not.
 float glaze = smoothstep(0.02, 0.16, max(color.b, color.g) - color.r) * (1.0 - glass);

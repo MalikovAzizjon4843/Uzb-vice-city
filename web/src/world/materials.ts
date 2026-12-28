@@ -7,7 +7,7 @@ import { ACCENTS, FRAMES, LAYOUT_COUNT, PERIOD, TALL, Tile, layoutTable } from '
 import { DITCH, Ground, PAVEMENT_WIDTH, RoadBed } from './build/ground';
 import { GroundLight, LIGHT_SPAN } from './groundLight';
 import { GroundLayer, SLABS, createGroundTexture } from './groundTextures';
-import { LANDMARK } from './landmarks/shader';
+import { LANDMARK, LANDMARK_FUNCTIONS } from './landmarks/shader';
 import { LAYER_COUNT } from './landmarks/layers';
 import { TILE, paintTiles } from './landmarks/tileAtlas';
 import { LAYERS, SIGN_COUNT, TILE_SIZE, WALL_GAIN, paintAtlas } from './facadeAtlas';
@@ -22,6 +22,8 @@ export interface WorldUniforms {
   readonly uWet: IUniform<number>;
   /** From the ground to the sun or the moon. */
   readonly uSun: IUniform<Vector3>;
+  /** Hours since midnight, for the hands of clocks. */
+  readonly uHours: IUniform<number>;
 }
 
 export interface WorldMaterials {
@@ -470,7 +472,8 @@ uniform vec3 uFrames[${FRAMES.length}];
 `;
 
 const LIBRARY: Readonly<Record<keyof typeof INPUTS, string>> = {
-  prop: '', wall: WALL_UNIFORMS, flat: TILES, landmark: 'uniform highp sampler2DArray uTiles;\nuniform vec3 uSun;',
+  prop: '', wall: WALL_UNIFORMS, flat: TILES,
+  landmark: `uniform highp sampler2DArray uTiles;\nuniform vec3 uSun;\nuniform float uHours;\n${LANDMARK_FUNCTIONS}`,
 };
 
 function lambert(uniforms: Record<string, IUniform>, key: string, fragment: string, input: keyof typeof INPUTS): MeshLambertMaterial {
@@ -522,7 +525,7 @@ function createLandmarkTexture(): DataArrayTexture {
 }
 
 export function createMaterials(): WorldMaterials {
-  const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 }, uSun: { value: new Vector3(0, 1, 0) } };
+  const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 }, uSun: { value: new Vector3(0, 1, 0) }, uHours: { value: 0 } };
   const facades = createFacadeTextures();
   const linear = (colors: readonly number[]): IUniform<Color[]> => ({ value: colors.map((c) => new Color(c)) });
   const walls = {

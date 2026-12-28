@@ -38,6 +38,7 @@ export const Layer = {
   /** Small white vaults below the edge of a roof. */
   Stalactite: 26,
   Medallion: 27,
+  /** The dial. The shader adds hands that show the time of day. */
   Clock: 28,
   /** White straps around a round sign, in front of dark glass. */
   Girih: 29,
