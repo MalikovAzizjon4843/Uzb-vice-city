@@ -352,5 +352,6 @@ Known gaps:
 
 Not checked yet:
 
-- The real Cloudflare tunnel, `npm run share` on Windows.
+- The real Cloudflare tunnel, and `npm run share` on Windows from the build on. Its checks, Maven and the server's tests run on
+  Windows in CI.
 - A real phone, Safari and Firefox, FPS on a phone, a race between two phones.

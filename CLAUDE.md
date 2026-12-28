@@ -6,11 +6,13 @@ each other. Code, comments and commits are in English; text the player sees is i
 ## Commands
 
 - `npm run dev`: the game. Add `?city=sandbox` for the test city, `?debug=1` for the stats panel.
-- `npm run server`: accounts, garage and wallet on port 8080. Needs Java 21, Maven and `docker compose up -d`.
+- `npm run server`: accounts, garage and wallet on port 8080. Needs a JDK 21 and the database.
 - `npm run share`: the whole game on one port, and a temporary https address to it for a phone. Needs cloudflared.
 - `npm run api`: regenerate `web/src/contracts/api.ts` after changing `api/openapi.yaml`.
 - `npm run check`: typecheck, test and build for `web/` and `tools/`.
-- `npm run check:server`: the same for `server/`. Needs Java 21, Maven and PostgreSQL from `compose.yaml`.
+- `npm run check:server`: the same for `server/`. Needs a JDK 21 and the database.
+- The database is `docker compose up -d`, or a local PostgreSQL with a user and a database `game`, password `game`. Maven comes
+  with the repository: `node server/maven.mjs <goals>` runs its wrapper on every system.
 - `npm run sandbox`: regenerate the test city after changing the block format or its generator.
 
 ## Git

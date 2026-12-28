@@ -54,4 +54,38 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: server/pom.xml
-      - run: mvn -B -f server/pom.xml verify
+      - run: node server/maven.mjs -B verify
+
+  # The owner's computer runs Windows, where scripts, paths and programs are started in other ways.
+  windows:
+    name: Server and sharing on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      - run: npm ci
+      - run: npm test -w tools
+      # PostgreSQL is installed here but has neither our user nor our database, and there is no cloudflared.
+      - name: npm run share lists what is missing
+        shell: bash
+        run: |
+          powershell -Command 'Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service'
+          if npm run share > share.log 2>&1; then exit 1; fi
+          cat share.log
+          grep -q 'cloudflared' share.log
+          grep 'CREATE' share.log > setup.sql
+          PGPASSWORD=root "$PGBIN/psql" -U postgres -v ON_ERROR_STOP=1 -f setup.sql
+          if npm run share > share.log 2>&1; then exit 1; fi
+          cat share.log
+          if grep -q 'PostgreSQL' share.log; then exit 1; fi
+      - run: npm run check:server

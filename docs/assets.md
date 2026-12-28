@@ -54,4 +54,5 @@ Wikimedia Commons showed what the buildings look like. None is in the repository
 | What | Licence | Used in |
 | --- | --- | --- |
 | clipper2-ts | BSL-1.0 | `tools/src/convert`, polygon clipping |
+| pg | MIT | `tools/src/share`, checks the database |
 | uqr | MIT | `tools/src/share`, QR code in the terminal |
