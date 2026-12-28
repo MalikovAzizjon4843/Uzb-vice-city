@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -48,12 +48,17 @@ it.runIf(programs)('keeps the data over a restart and lets in only this computer
     }
     expect(await checkDatabase(first.settings)).not.toBeNull();
 
+    const killed = await startPortable(folder, programs!);
+    // The program that started it is gone, so the next one takes it over and stops it.
+    await writeFile(join(folder, 'owner'), '999999999');
     const again = await startPortable(folder, programs!);
     try {
+      expect(again.settings).toEqual(killed.settings);
       expect(await ask(again.settings, 'select answer from kept')).toEqual([{ answer: 42 }]);
     } finally {
       again.stop();
     }
+    expect(await checkDatabase(again.settings)).not.toBeNull();
   } finally {
     await rm(folder, { recursive: true, force: true, maxRetries: 5 });
   }

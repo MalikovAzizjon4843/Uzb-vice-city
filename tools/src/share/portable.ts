@@ -40,10 +40,21 @@ export function readPort(pidFile: string): number | null {
   return Number(pidFile.split(/\r?\n/)[3]) || null;
 }
 
+/** Whether the program that started the database is still there to stop it. */
+async function hasOwner(file: string): Promise<boolean> {
+  try {
+    process.kill(Number(await readFile(file, 'utf8')), 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Starts the database that lives in this folder, and makes it first if there is none. */
 export async function startPortable(folder: string, { initdb, control }: Programs): Promise<PortableDatabase> {
   const data = join(folder, 'cluster');
   const passwordFile = join(folder, 'password');
+  const ownerFile = join(folder, 'owner');
   const log = join(folder, 'postgres.log');
   await mkdir(folder, { recursive: true });
 
@@ -63,6 +74,8 @@ export async function startPortable(folder: string, { initdb, control }: Program
   }
 
   const running = spawnSync(control, ['status', '-D', data], { stdio: 'ignore' }).status === 0;
+  // Left behind by a program that was killed, it is ours now.
+  const shared = running && (await hasOwner(ownerFile));
   let port = running ? readPort(await readFile(join(data, 'postmaster.pid'), 'utf8')) : null;
   if (port === null) {
     port = await freePort();
@@ -72,10 +85,10 @@ export async function startPortable(folder: string, { initdb, control }: Program
     });
     if (status !== 0) throw new Error(`pg_ctl start: ${log}`);
   }
+  if (!shared) await writeFile(ownerFile, String(process.pid));
 
   const stop = (): void => {
-    // Whoever started it stops it.
-    if (!running) spawnSync(control, ['stop', '-w', '-m', 'fast', '-D', data], { stdio: 'ignore' });
+    if (!shared) spawnSync(control, ['stop', '-w', '-m', 'fast', '-D', data], { stdio: 'ignore' });
   };
   try {
     const settings = { host: HOST, port, database: NAME, user: NAME, password: (await readFile(passwordFile, 'utf8')).trim() };
