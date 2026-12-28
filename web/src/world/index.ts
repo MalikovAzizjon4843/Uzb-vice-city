@@ -57,9 +57,18 @@ export const createWorld: CreateWorld = async (ctx) => {
   const focus = { x: spawns[0]!.x, z: spawns[0]!.z };
   let timeOfDay = START_HOUR;
   let treeShare = quality.trees;
-  sky.setConditions(timeOfDay, weather);
   const reflections = new SkyReflections(ctx.renderer);
-  reflections.paint(sky.surroundings);
+  let realistic = false;
+  /** Everything that differs on the Ultra level. */
+  const setRealistic = (next: boolean): void => {
+    realistic = next;
+    sky.setRealistic(next);
+    sky.setConditions(timeOfDay, weather);
+    reflections.real = sky.real;
+    reflections.paint(sky.surroundings);
+    materials.setRealistic(next, scene, reflections.texture);
+  };
+  setRealistic(quality.realistic);
 
   const removeColliders = (colliders: readonly Collider[]): void => {
     for (const c of colliders) physics.removeCollider(c, false);
@@ -149,7 +158,11 @@ export const createWorld: CreateWorld = async (ctx) => {
       return sky.darkness;
     },
     reflections: reflections.texture,
+    get air() {
+      return sky.real?.air ?? null;
+    },
     update(frameDt) {
+      if (realistic !== quality.realistic) setRealistic(quality.realistic);
       timeOfDay = wrapHours(timeOfDay + frameDt / SECONDS_PER_HOUR);
       sky.setConditions(timeOfDay, weather);
       reflections.update(frameDt, sky.surroundings);

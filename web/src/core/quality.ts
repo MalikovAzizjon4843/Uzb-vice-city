@@ -1,5 +1,5 @@
 import type { QualityChoice, QualityName, QualitySettings } from '../contracts/quality';
-import { QUALITY_LEVELS, QUALITY_NAMES } from '../contracts/quality';
+import { AUTO_NAMES, QUALITY_LEVELS, QUALITY_NAMES } from '../contracts/quality';
 
 const STORAGE_KEY = 'quality';
 /** Frames that are looked at together. */
@@ -17,21 +17,22 @@ const FIRST_BAN_MS = 60_000;
 /** A gap like this is a hidden tab or a stalled computer, not a slow picture. */
 const GAP_MS = 400;
 
-/** Finds the highest level that this computer draws smoothly. Goes down at once and up with patience. */
+/** Finds the highest level below Ultra that this computer draws smoothly. Goes down at once and up with patience. */
 export class AutoQuality {
   #level: number;
   #frames: number[] = [];
   #clock = 0;
   #changedAt = 0;
   #goodSince = 0;
-  readonly #bans = QUALITY_NAMES.map(() => ({ until: 0, length: FIRST_BAN_MS }));
+  readonly #bans = AUTO_NAMES.map(() => ({ until: 0, length: FIRST_BAN_MS }));
 
   constructor(start: QualityName) {
-    this.#level = QUALITY_NAMES.indexOf(start);
+    const level = (AUTO_NAMES as readonly QualityName[]).indexOf(start);
+    this.#level = level < 0 ? AUTO_NAMES.length - 1 : level;
   }
 
   get level(): QualityName {
-    return QUALITY_NAMES[this.#level]!;
+    return AUTO_NAMES[this.#level]!;
   }
 
   /** Time since the last frame. True when the level has changed. */

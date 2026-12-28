@@ -8,12 +8,13 @@ const { choice, current } = defineProps<{
 }>();
 const emit = defineEmits<{ choose: [choice: QualityChoice] }>();
 
-const NAMES: Readonly<Record<QualityName, string>> = { low: 'Past', medium: "O'rta", high: 'Yuqori' };
+const NAMES: Readonly<Record<QualityName, string>> = { low: 'Past', medium: "O'rta", high: 'Yuqori', ultra: 'Ultra' };
 const choices: readonly (readonly [QualityChoice, string, string])[] = [
   ['auto', 'Avto', "O'yin silliq yurishi uchun darajani kadr vaqtiga qarab o'zi tanlaydi."],
   ['low', NAMES.low, 'Soya, daraxt va piyoda kam, rasm biroz xira. Kuchsiz kompyuter va telefon uchun.'],
   ['medium', NAMES.medium, "Soyalar yumshoqroq, daraxt va piyodalar o'rtacha."],
   ['high', NAMES.high, "Hamma narsa to'liq. Alohida videokarta tavsiya qilinadi."],
+  ['ultra', NAMES.ultra, "Haqiqiyroq yorug'lik, osmon va akslar. Kuchli videokarta kerak, qo'shimcha fayl yuklanadi."],
 ];
 </script>
 

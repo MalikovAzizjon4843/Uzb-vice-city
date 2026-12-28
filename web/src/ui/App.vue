@@ -67,7 +67,8 @@ onMounted(async () => {
     }
     const { createGame } = await import('../core/createGame');
     const weather = query.get('weather');
-    const created = await createGame(stage.value, city, { probe, weather: isWeatherKind(weather) ? weather : null, ledger, qualityChanged: (name) => (level.value = name) });
+    const time = Number.parseFloat(query.get('time') ?? '');
+    const created = await createGame(stage.value, city, { probe, weather: isWeatherKind(weather) ? weather : null, time: Number.isFinite(time) ? time : null, ledger, qualityChanged: (name) => (level.value = name) });
     if (gone) return created.dispose();
     game = created;
     quality.value = game.quality.choice;

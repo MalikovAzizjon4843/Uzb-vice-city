@@ -1,14 +1,18 @@
 // Fails the build when the first load of any city could exceed 10 MB.
 // Counted: the whole app (gzip) + the manifest + the nine largest blocks (gzip), the 3x3 around the player.
+// The files that only the Ultra level loads have a limit of their own.
+// Usage: node scripts/check-size.mjs [folder of the build]
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 const LIMIT = 10 * 1024 * 1024;
+const ULTRA_LIMIT = 30 * 1024 * 1024;
 const FIRST_BLOCKS = 9;
-const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const dist = resolve(process.argv[2] ?? fileURLToPath(new URL('../dist/', import.meta.url)));
 const citiesDir = join(dist, 'cities');
+const ultraDir = join(dist, 'skies');
 
 const files = (dir) =>
   statSync(dir, { throwIfNoEntry: false })
@@ -20,7 +24,7 @@ const gzipped = (file) => gzipSync(readFileSync(file)).length;
 const sum = (sizes) => sizes.reduce((a, b) => a + b, 0);
 const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 
-const app = sum(files(dist).filter((f) => !f.startsWith(citiesDir)).map(gzipped));
+const app = sum(files(dist).filter((f) => !f.startsWith(citiesDir) && !f.startsWith(ultraDir)).map(gzipped));
 const totals = [['app', app]];
 if (statSync(citiesDir, { throwIfNoEntry: false })) {
   for (const city of readdirSync(citiesDir)) {
@@ -32,7 +36,13 @@ if (statSync(citiesDir, { throwIfNoEntry: false })) {
 }
 
 for (const [label, bytes] of totals) console.log(`First load, ${label}: ${mb(bytes)} of ${mb(LIMIT)}`);
+const ultra = sum(files(ultraDir).map(gzipped));
+console.log(`More on the Ultra level: ${mb(ultra)} of ${mb(ULTRA_LIMIT)}`);
 if (totals.some(([, bytes]) => bytes > LIMIT)) {
   console.error('First load is over the budget.');
+  process.exit(1);
+}
+if (ultra > ULTRA_LIMIT) {
+  console.error('The files of the Ultra level are over the budget.');
   process.exit(1);
 }

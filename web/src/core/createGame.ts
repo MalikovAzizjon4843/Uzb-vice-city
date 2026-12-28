@@ -10,6 +10,8 @@ import type { WeatherKind } from '../contracts/weather';
 import type { RaceApi } from '../contracts/race';
 import type { TrafficApi } from '../contracts/traffic';
 import { createHud } from '../hud';
+import type { Measure } from '../picture/realPicture';
+import { RealPicture } from '../picture/realPicture';
 import { createRace } from '../race';
 import { createTaxi } from '../taxi';
 import { createTraffic } from '../traffic';
@@ -23,7 +25,9 @@ import { Quality } from './quality';
 
 /** The debug panel hooks in here without the loop knowing about it. */
 export interface FrameProbe extends DebugSink {
-  frame(renderer: WebGLRenderer, now: number, cpuMs: number): void;
+  frame(renderer: WebGLRenderer, now: number, cpuMs: number, quality: QualityName): void;
+  /** Draws a part of the frame and takes its time on the graphics card. */
+  measure(renderer: WebGLRenderer, label: string, draw: () => void): void;
   dispose(): void;
 }
 
@@ -45,13 +49,15 @@ export interface GameOptions {
   readonly probe: FrameProbe | null;
   /** Keeps one weather for the whole game. */
   readonly weather: WeatherKind | null;
+  /** Keeps one hour of the day, 0..24, for the whole game. */
+  readonly time: number | null;
   /** Books taxi rides. */
   readonly ledger: TaxiLedger;
   /** Another level of quality is drawn from now on. */
   readonly qualityChanged: (name: QualityName) => void;
 }
 
-export async function createGame(host: HTMLElement, city: CityConfig, { probe, weather: forced, ledger, qualityChanged }: GameOptions): Promise<Game> {
+export async function createGame(host: HTMLElement, city: CityConfig, { probe, weather: forced, time, ledger, qualityChanged }: GameOptions): Promise<Game> {
   // Undone in reverse order, also when creation fails half way.
   const cleanups: (() => void)[] = [];
   const dispose = (): void => {
@@ -78,6 +84,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
       },
     );
     let paused = false;
+    let drawPicture: (() => void) | null = null;
     const scene = new Scene();
     const camera = new PerspectiveCamera(60, 1, 0.1, 3000);
     const resize = (): void => {
@@ -88,7 +95,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       // A new size empties the picture, and nobody else draws it during a pause.
-      if (paused) renderer.render(scene, camera);
+      if (paused) drawPicture?.();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(host);
@@ -105,6 +112,20 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
 
     const world = await createWorld(ctx);
     cleanups.push(() => world.dispose());
+    if (time !== null) world.setTimeOfDay(time);
+    const measure: Measure = probe ? (label, draw) => probe.measure(renderer, label, draw) : (_label, draw) => draw();
+    let picture: RealPicture | null = null;
+    cleanups.push(() => picture?.dispose());
+    drawPicture = () => {
+      if (quality.settings.realistic) {
+        picture ??= new RealPicture(renderer);
+        picture.render(scene, camera, world.air, measure);
+        return;
+      }
+      picture?.dispose();
+      picture = null;
+      measure('Scene', () => renderer.render(scene, camera));
+    };
     const spawn = world.spawns[0];
     if (!spawn) throw new Error(`City ${city.id} has no spawn`);
     await world.loadAround(spawn.x, spawn.z);
@@ -151,10 +172,11 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
       const { x, z } = vehicle.state.position;
       world.setFocus(x, z);
       for (const s of systems) s.update?.(frameDt, clock.alpha);
+      if (time !== null) world.setTimeOfDay(time);
       debug.set('Quality', `${quality.settings.name}${quality.choice === 'auto' ? ' (auto)' : ''}`);
       renderer.info.reset();
-      renderer.render(scene, camera);
-      probe?.frame(renderer, now, performance.now() - started);
+      drawPicture?.();
+      probe?.frame(renderer, now, performance.now() - started, quality.settings.name);
     };
     renderer.setAnimationLoop(frame);
     cleanups.push(() => void renderer.setAnimationLoop(null));

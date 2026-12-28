@@ -63,10 +63,19 @@ float pick = hash(bay + vLayer * 7.0);
 // Behind a screen there is little sky to mirror.
 float open = layer == ${Layer.Screen} || layer == ${Layer.Fins} ? 0.35 : 1.0;
 vec3 pane = mix(vec3(0.03, 0.045, 0.06), uSky, (0.14 + 0.12 * pick + 0.4 * grazing) * open);
+#ifdef STANDARD
+diffuseColor.rgb = mix(color, vec3(0.16, 0.17, 0.18), glass);
+rough = mix(mix(0.82, 0.22, glaze), 0.05 + 0.08 * pick, glass);
+metal = 0.75 * glass * open;
+normal = normalize(normal + (viewMatrix * vec4(hash(bay + 3.0) - 0.5, hash(bay + 5.0) - 0.5, hash(bay + 9.0) - 0.5, 0.0)).xyz * 0.025 * glass);
+#else
 diffuseColor.rgb = mix(color, pane, glass);
+#endif
 diffuseColor.a = 1.0;
+#ifndef STANDARD
 vec3 halfway = normalize(eye + uSun);
 totalEmissiveRadiance += (uSky * (0.05 + 0.4 * grazing) + vec3(1.0, 0.93, 0.8) * pow(max(dot(halfway, out3), 0.0), 60.0) * 0.3) * glaze * (1.0 - uNight);
+#endif
 if (vLayer > ${Layer.Screen}.0 - 0.5 && layer != ${Layer.Concrete}) {
   // Rooms where someone is awake. A hall behind a tall window is always lit, below more than above.
   float lit = layer == ${Layer.Glazing} ? 0.75 - 0.5 * fract(vDetail.y) : step(layer == ${Layer.Lobby} ? 0.1 : 0.58, pick);

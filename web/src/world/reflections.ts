@@ -1,9 +1,14 @@
 import type { WebGLRenderer } from 'three';
+import type { RealSky } from './realSky';
+import { REAL_SKY } from './realSky';
+import { toLight } from './toneCurve';
 import {
-  Camera, Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, Vector3, WebGLCubeRenderTarget,
+  Camera, Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, WebGLCubeRenderTarget,
 } from 'three';
 
 const SIZE = 128;
+/** On the Ultra level. */
+const REAL_SIZE = 256;
 /** Seconds between two pictures. Light changes slowly. */
 const PAUSE = 0.5;
 
@@ -21,7 +26,9 @@ uniform vec3 uGround;
 uniform vec3 uSun;
 uniform vec3 uSunColor;
 uniform float uDarkness;
+uniform bool uReal;
 varying vec2 vAt;
+${REAL_SKY}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   // How OpenGL lays out the faces of a cube.
@@ -32,11 +39,18 @@ void main() {
   vec3 sky = mix(uHorizon, uTop, smoothstep(0.05, 0.75, d.y));
   float sun = max(dot(d, uSun), 0.0);
   sky += uSunColor * (pow(sun, 700.0) * 14.0 + pow(sun, 20.0) * 0.35);
+  vec3 horizon = uHorizon;
+  if (uReal) {
+    horizon = horizonLight(d);
+    if (uPhotoShare > 0.0) sky = mix(sky, photoLight(d, 2.0), uPhotoShare);
+    sky = mix(horizon, sky, smoothstep(0.0, 0.07, d.y));
+  }
   // A street: houses of different height around, asphalt below.
   float turn = atan(d.z, d.x) * 5.0929582;
   float house = floor(turn);
   float height = 0.1 + 0.16 * hash(vec2(house, 3.0)) * (0.4 + 0.6 * abs(d.x));
-  vec3 wall = uHorizon * mix(0.3, 0.55, hash(vec2(house, 8.0)));
+  if (uReal) height *= 0.45;
+  vec3 wall = horizon * mix(0.3, 0.55, hash(vec2(house, 8.0)));
   vec2 cell = vec2(floor(turn * 5.0), floor(d.y * 30.0));
   float lit = step(0.72, hash(cell)) * uDarkness;
   wall = mix(wall * mix(1.0, 0.6, uDarkness), vec3(1.0, 0.68, 0.32) * 0.9, lit);
@@ -70,7 +84,9 @@ export class SkyReflections {
   readonly #material = new ShaderMaterial({
     uniforms: {
       uFace: { value: 0 }, uTop: { value: new Color() }, uHorizon: { value: new Color() }, uGround: { value: new Color() },
-      uSun: { value: new Vector3(0, 1, 0) }, uSunColor: { value: new Color() }, uDarkness: { value: 0 },
+      uSun: { value: new Vector3(0, 1, 0) }, uSunColor: { value: new Color() }, uDarkness: { value: 0 }, uReal: { value: false },
+      uPhoto: { value: null }, uRing: { value: null }, uPhotoShare: { value: 0 }, uPhotoLevel: { value: 1 }, uPhotoTurn: { value: new Vector2() },
+      uPhotoSun: { value: new Vector2() }, uExposure: { value: 1 },
     },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, depthTest: false, depthWrite: false, toneMapped: false,
   });
@@ -78,6 +94,7 @@ export class SkyReflections {
   readonly #camera = new Camera();
   #face = 0;
   #wait = 0;
+  #real: RealSky | null = null;
 
   constructor(renderer: WebGLRenderer) {
     this.#renderer = renderer;
@@ -86,6 +103,15 @@ export class SkyReflections {
 
   get texture(): WebGLCubeRenderTarget['texture'] {
     return this.#target.texture;
+  }
+
+  /** With the sky of the Ultra level from now on, or without it. */
+  set real(real: RealSky | null) {
+    if (real === this.#real) return;
+    this.#real = real;
+    const size = real ? REAL_SIZE : SIZE;
+    this.#target.setSize(size, size);
+    this.#material.uniforms['uReal']!.value = real !== null;
   }
 
   /** All six faces at once, for the start. */
@@ -122,6 +148,14 @@ export class SkyReflections {
     u['uSun']!.value.copy(sun);
     u['uSunColor']!.value.copy(sunColor).multiplyScalar(1 - darkness);
     u['uDarkness']!.value = darkness;
+    if (!this.#real) return;
+    for (const [name, { value }] of Object.entries(this.#real.uniforms)) if (u[name]) u[name].value = value;
+    const exposure = u['uExposure']!.value as number;
+    toLight(u['uTop']!.value, top, exposure);
+    toLight(u['uHorizon']!.value, horizon, exposure);
+    u['uGround']!.value.copy(u['uHorizon']!.value).multiplyScalar(0.2);
+    // The sun itself is a light of three.js, which gives the materials of this level their own highlight.
+    u['uSunColor']!.value.multiplyScalar(0.15);
   }
 
   #paintFace(): void {

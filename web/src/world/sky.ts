@@ -11,6 +11,7 @@ import { daylightAt, smoothstep } from './daylight';
 import type { WorldMaterials } from './materials';
 import { RenderOrder } from './materials';
 import type { Surroundings } from './reflections';
+import { RealSky } from './realSky';
 import { CitySunShadow, smoothShadowEdges } from './sunShadow';
 
 const EXPOSURE = 1.12;
@@ -35,7 +36,8 @@ void main() {
   vDirection = position;
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
 }`;
-const SKY_FRAGMENT = /* glsl */ `
+/** `paintedSky` gives the final colour. */
+const PAINTED_SKY = /* glsl */ `
 uniform vec3 uTop;
 uniform vec3 uHorizon;
 uniform vec3 uSun;
@@ -57,8 +59,7 @@ float noise(vec2 p) {
     mix(hash(vec3(i, 1.0)), hash(vec3(i + vec2(1, 0), 1.0)), f.x),
     mix(hash(vec3(i + vec2(0, 1), 1.0)), hash(vec3(i + vec2(1, 1), 1.0)), f.x), f.y);
 }
-void main() {
-  vec3 d = normalize(vDirection);
+vec3 paintedSky(vec3 d) {
   // The lowest part is plain fog colour, so that distant buildings melt into it.
   vec3 color = mix(uHorizon, uTop, smoothstep(0.08, 0.65, d.y));
   float sun = max(dot(d, uSun), 0.0);
@@ -78,16 +79,25 @@ void main() {
   vec3 cell = floor(d * 160.0);
   float star = step(0.9975, hash(cell)) * (1.0 - smoothstep(0.1, 0.45, length(fract(d * 160.0) - 0.5)));
   color += vec3(0.8, 0.85, 1.0) * star * open * (1.0 - uClouds * uClouds) * smoothstep(0.7, 1.0, uDarkness) * smoothstep(0.1, 0.4, d.y);
-  gl_FragColor = vec4(color, 1.0);
+  return color;
+}`;
+const SKY_FRAGMENT = /* glsl */ `
+${PAINTED_SKY}
+void main() {
+  gl_FragColor = vec4(paintedSky(normalize(vDirection)), 1.0);
   #include <colorspace_fragment>
 }`;
 
 export interface Sky {
   readonly darkness: number;
+  /** The sky of the Ultra level while it is in use. */
+  readonly real: RealSky | null;
   /** What shiny things mirror. */
   readonly surroundings: Surroundings;
   /** Time and weather to light, haze and wet ground. */
   setConditions(hours: number, weather: WeatherState): void;
+  /** Goes over to the sky of the Ultra level or back. Call `setConditions` afterwards. */
+  setRealistic(realistic: boolean): void;
   /** Texels on each side of a map, and the radius of the wide one. */
   setShadows(mapSize: number, radius: number): void;
   dispose(): void;
@@ -125,13 +135,11 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
     uDrift: { value: 0 },
     uCloudLight: { value: new Color() },
   };
-  const dome = new Mesh(
-    new SphereGeometry(100, 24, 12),
-    new ShaderMaterial({
-      uniforms: skyUniforms, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT,
-      side: BackSide, depthTest: false, depthWrite: false, fog: false,
-    }),
-  );
+  const painted = new ShaderMaterial({
+    uniforms: skyUniforms, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT,
+    side: BackSide, depthTest: false, depthWrite: false, fog: false,
+  });
+  const dome = new Mesh(new SphereGeometry(100, 24, 12), painted);
   dome.frustumCulled = false;
   dome.renderOrder = RenderOrder.Sky;
 
@@ -155,6 +163,7 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
 
   const scratch = new Color();
   let darkness = 0;
+  let real: RealSky | null = null, realistic = false;
 
   const surroundings: Surroundings = {
     top: skyUniforms.uTop.value,
@@ -168,6 +177,9 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
 
   return {
     surroundings,
+    get real() {
+      return realistic ? real : null;
+    },
     get darkness() {
       return darkness;
     },
@@ -230,6 +242,21 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
       ambient.groundColor.set(DRY_GROUND).lerp(ambient.color, 0.35).multiplyScalar(0.7 - 0.25 * darkness);
       // What the clouds take from the sun comes back from the whole sky, but not all of it.
       ambient.intensity = 2.1 + 3.8 * darkness + 1.1 * day.glow * (1 - darkness) + 0.9 * (1 - direct) * (1 - darkness) * gloom + 3 * lightning;
+      if (!realistic || !real) return;
+      real.apply(
+        { sun: day, horizon: fog.color, glow: day.glow, darkness, clouds, dust, haze, direct, fogNear: fog.near, fogFar: fog.far, exposure: EXPOSURE },
+        light, ambient,
+      );
+      // The haze comes after the scene.
+      fog.near = 1e6;
+      fog.far = 2e6;
+    },
+    setRealistic(next) {
+      if (next === realistic) return;
+      realistic = next;
+      if (next) (real ??= new RealSky(scene, SKY_VERTEX, { functions: PAINTED_SKY, uniforms: skyUniforms })).show();
+      else real?.hide();
+      dome.material = next && real ? real.material : painted;
     },
     setShadows: (mapSize, radius) => shadow.resize(mapSize, radius),
     dispose() {
@@ -238,7 +265,8 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
       light.dispose();
       ambient.dispose();
       dome.geometry.dispose();
-      dome.material.dispose();
+      painted.dispose();
+      real?.dispose();
       plain.geometry.dispose();
       renderer.shadowMap.enabled = before.shadows;
       renderer.toneMapping = before.toneMapping;
