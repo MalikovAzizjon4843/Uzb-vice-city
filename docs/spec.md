@@ -329,13 +329,23 @@ Rapier's WebAssembly takes about 1.6 MB of the first load.
 
 ## 9. Server
 
-Java 21, Spring Boot, PostgreSQL, Flyway. Settings come from `DB_URL`, `DB_USER`, `DB_PASSWORD` and
-`FORWARD_HEADERS` (`native` behind a proxy that sets the player's address and https). `/actuator/health` tells
-whether it runs.
+Java 21, Spring Boot, PostgreSQL, Flyway. `/actuator/health` tells whether it runs. Settings:
+
+| Variable | Meaning |
+| --- | --- |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | the database, by default the one of `compose.yaml` |
+| `FORWARD_HEADERS` | `native` behind a proxy that tells the player's address and https |
+| `WEB_FILES` | folder of the built game as a URL that ends with `/`. Then the server also serves the game |
+| `SERVER_ADDRESS`, `SERVER_PORT` | where to listen, by default port 8080 of every network |
 
 - `api/openapi.yaml` is the contract. `npm run api` writes `web/src/contracts/api.ts` from it. Server tests check
   every answer against it and that no operation is missing on either side.
-- Vite sends `/api` to `localhost:8080`, so the page and the API have one origin. Production must do the same.
+- In development Vite sends `/api` to `localhost:8080`. Everywhere else the server has `WEB_FILES`. Either way the page, the
+  API and the WebSocket have one origin.
+- Files with a hash in their address (`/assets`, blocks) may be kept forever, all others are asked for each time.
+- Behind a proxy the cookie is `Secure` when the player came over https, the login limit counts the last address of
+  `X-Forwarded-For` that is not a private one, and a WebSocket needs an `Origin` with the same scheme, host and port as
+  the page (`BehindProxyTest`). So the port must be reachable by the proxy only: anybody else could claim any address.
 - The game works without the server and without an account. Then nothing is saved.
 - An account is a nickname and a password. There is no e-mail, so a forgotten password cannot be restored yet.
 - A session is a random token in an HttpOnly cookie for 60 days. The database has only its hash.
@@ -352,6 +362,15 @@ whether it runs.
   what exceeds 70 m/s. No money depends on it.
 - The build copies `cities/*.json`, so the server knows a new city after it is built again.
 - Tests use the schema `game_test` of the local database.
+
+### On the internet
+
+- `npm run share` (`tools/src/share.ts`) builds everything, starts the server on a free port of 127.0.0.1 and opens a
+  Cloudflare quick tunnel to that port, with a QR code in the terminal. It is for tests: the address changes every time, and
+  Cloudflare gives no guarantee and allows 200 requests at once. It uses the local database.
+- `server/Dockerfile` builds one image with the server and the game. `compose.prod.yaml` runs it with PostgreSQL and limits of
+  memory and CPU. It publishes one port, on the machine itself; https is the task of a proxy in front of it. Nothing is
+  deployed.
 
 ## 10. Online race
 

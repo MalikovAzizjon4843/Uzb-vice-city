@@ -10,7 +10,7 @@
 | 5. Online race | done, see what is not checked |
 | 6. Second city | done, see what is not checked |
 | 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | A to D accepted. E: the hotel and Registon accepted, the other four are done and wait for the owner's opinion |
-| 8. Phones and play over the internet | next |
+| 8. Phones and play over the internet | built, waits for the test on a real phone |
 
 ## Stage 0
 
@@ -332,3 +332,26 @@ Known gaps:
 Not checked yet:
 
 - FPS on the owner's computer, a real phone, Safari and Firefox.
+
+## Stage 8: phones and the internet
+
+Done: `npm run share`; the server serves the built game next to `/api`; tests with the headers of a proxy for the secure
+cookie, the player's own address in the login limit and the origin of a WebSocket; on phones a hint to turn the phone,
+bigger buttons that fit under browser bars, automatic quality from the lowest level, and a pause in the background;
+`server/Dockerfile` and `compose.prod.yaml`.
+
+Checked: Chromium with emulated touch at 844x390, 740x304, 568x320 and 360x740: nothing overlaps. Through an https proxy
+of our own: gas and wheel with two fingers, pause and sound in the background and after it, sign-up with a secure cookie, the
+race lobby over `wss`. The production containers start healthy, the server used 166 MB when idle.
+
+Known gaps:
+
+- A phone may cut the connection of a page in the background. The player is then out of the race room, and a room without
+  players is gone, also while its host sends the invitation from another app.
+- The login limit counts every IPv6 address by itself, though one home has very many of them.
+- `compose.prod.yaml` has no https, no backups and no monitoring. They depend on where the game will run.
+
+Not checked yet:
+
+- The real Cloudflare tunnel, `npm run share` on Windows.
+- A real phone, Safari and Firefox, FPS on a phone, a race between two phones.

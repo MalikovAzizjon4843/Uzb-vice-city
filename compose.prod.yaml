@@ -1,0 +1,65 @@
+# The game for the internet: docker compose -f compose.prod.yaml up -d --build
+# Needs DB_PASSWORD, in the environment or in a file .env next to this one (see .env.example).
+# https is not here: put a proxy or a tunnel of this machine in front of port 8080. It has to set X-Forwarded-Proto and
+# add the player's address at the end of X-Forwarded-For, and pass on Host and WebSockets.
+name: game-prod
+services:
+  game:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/game
+      DB_USER: game
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD, see .env.example}
+      FORWARD_HEADERS: native
+    # Only for this machine. Whoever reached it from outside could claim any address.
+    ports: ['127.0.0.1:${GAME_PORT:-8080}:8080']
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/actuator/health']
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 60s
+    # Rooms of races live in memory, so there can be only one of these.
+    cpus: 1.5
+    mem_limit: 768m
+    # Equal to the memory: no swap, which would only make a full server slow.
+    memswap_limit: 768m
+    pids_limit: 512
+    read_only: true
+    tmpfs: ['/tmp']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: game
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD, see .env.example}
+      POSTGRES_DB: game
+    # No ports: only the game can reach it.
+    volumes: ['db:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U game']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    shm_size: 128m
+    pids_limit: 200
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  db:

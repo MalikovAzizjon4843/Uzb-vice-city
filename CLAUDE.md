@@ -7,6 +7,7 @@ each other. Code, comments and commits are in English; text the player sees is i
 
 - `npm run dev`: the game. Add `?city=sandbox` for the test city, `?debug=1` for the stats panel.
 - `npm run server`: accounts, garage and wallet on port 8080. Needs Java 21, Maven and `docker compose up -d`.
+- `npm run share`: the whole game on one port, and a temporary https address to it for a phone. Needs cloudflared.
 - `npm run api`: regenerate `web/src/contracts/api.ts` after changing `api/openapi.yaml`.
 - `npm run check`: typecheck, test and build for `web/` and `tools/`.
 - `npm run check:server`: the same for `server/`. Needs Java 21, Maven and PostgreSQL from `compose.yaml`.

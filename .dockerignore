@@ -1,0 +1,14 @@
+# Only what the two builds need.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!web
+!tools/package.json
+!server
+!cities
+!api
+**/node_modules
+web/dist
+server/target
+**/.env*
