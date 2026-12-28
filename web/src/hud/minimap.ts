@@ -165,6 +165,27 @@ function drawLandmark(ctx: CanvasRenderingContext2D, icon: LandmarkIcon, x: numb
     ctx.fill();
     return;
   }
+  if (icon === 'columns') {
+    ctx.moveTo(x, y - r * 0.65);
+    ctx.lineTo(x + r * 0.62, y - r * 0.25);
+    ctx.lineTo(x - r * 0.62, y - r * 0.25);
+    for (const at of [-0.5, -0.09, 0.32]) ctx.rect(x + r * at, y - r * 0.18, r * 0.18, r * 0.5);
+    ctx.rect(x - r * 0.6, y + r * 0.38, r * 1.2, r * 0.16);
+    ctx.fill();
+    return;
+  }
+  if (icon === 'clock') {
+    ctx.arc(x, y, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y - r * 0.4);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + r * 0.3, y + r * 0.14);
+    ctx.lineWidth = r * 0.17;
+    ctx.strokeStyle = '#0e7f8c';
+    ctx.stroke();
+    return;
+  }
   ctx.rect(x - r * 0.3, y - r * 0.6, r * 0.6, r * 1.15);
   ctx.fill();
   ctx.fillStyle = '#0e7f8c';
