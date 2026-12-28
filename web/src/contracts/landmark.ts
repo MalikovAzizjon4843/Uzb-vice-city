@@ -2,7 +2,7 @@ import type { LatLon } from './geo';
 import { arr, fail, idAt, latLon, num, obj, str, unique } from './parse';
 
 /** What the minimap shows for a landmark. */
-export const LANDMARK_ICONS = ['dome', 'tower'] as const;
+export const LANDMARK_ICONS = ['dome', 'tower', 'columns', 'clock'] as const;
 export type LandmarkIcon = (typeof LANDMARK_ICONS)[number];
 
 /** A famous place with models of its own: one entry of cities/{cityId}/landmarks.json. */

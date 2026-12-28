@@ -38,7 +38,7 @@ itself, so a new city is one new JSON file and one converter run.
 ### Landmarks
 
 `cities/{cityId}/landmarks.json` lists the famous buildings of a city and is optional. It is written by hand and validated
-by `parseLandmarks`. A landmark has `id`, `name`, `icon` (`dome` or `tower`, for the minimap), a position and one or more
+by `parseLandmarks`. A landmark has `id`, `name`, `icon` (`dome`, `tower`, `columns` or `clock`, for the minimap), a position and one or more
 `parts`. A part names a `model` from `web/src/world/landmarks/models`, says where the middle of its front stands and where
 the front looks (`heading`, degrees clockwise from north), and `replaces` an outline: a building of the map whose centre is
 inside is not drawn and has no collider. This happens when a block is built in the game, so the blocks stay as they are.
