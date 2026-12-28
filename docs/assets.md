@@ -38,6 +38,16 @@ Wikimedia Commons showed what the buildings look like. None is in the repository
 | [Registan square at night](https://commons.wikimedia.org/wiki/File:Registan_square_Samarkand,_Uzbekistan,_at_night.jpg) | Benjamin Goetzinger | CC BY-SA 4.0 |
 | [Registan, Sherdor madrasa](https://commons.wikimedia.org/wiki/File:Registan,_Sherdor_madrasa.jpg) | Azamat Samatov | CC BY-SA 4.0 |
 | [Tilla-Kori](https://commons.wikimedia.org/wiki/File:Самарканд,_Тилля_Кори.jpg) | Nikolai Bulykin | CC BY-SA 4.0 |
+| [Palace of International Forums, Tashkent](<https://commons.wikimedia.org/wiki/File:Palace_of_International_Forums,_Tashkent.jpg>) | Aleksandr Zykov | CC BY-SA 2.0 |
+| [Palace of International Forums](<https://commons.wikimedia.org/wiki/File:Palace_of_International_Forums.JPG>) | Bobyrr | CC BY-SA 4.0 |
+| [Twins Clock tower](<https://commons.wikimedia.org/wiki/File:Twins_Clock_tower.JPG>) | Khanrad | Public domain |
+| [Tashkent clock tower (01)](<https://commons.wikimedia.org/wiki/File:Tashkent_clock_tower_(01).JPG>) | Abdullais4u | CC BY-SA 3.0 |
+| [Timurid Museum](<https://commons.wikimedia.org/wiki/File:Timurid_Museum.jpg>) | MargaretMathieson | CC0 |
+| [Музей истории Тимуридов 01](<https://commons.wikimedia.org/wiki/File:Ташкент._Музей_истории_Тимуридов_01.jpg>) | Екатерина Борисова | CC BY-SA 4.0 |
+| [Amir-Timur-Museum 01](<https://commons.wikimedia.org/wiki/File:Amir-Timur-Museum_Taschkent_01.jpg>) | Doris Ingeborg Lohse | CC BY-SA 4.0 |
+| [Bibi-Khanym Mosque](<https://commons.wikimedia.org/wiki/File:Bibi-Khanym_Mosque,_Samarkand.jpg>) | Bgag | CC0 |
+| [Bibi Khanym Mosque](<https://commons.wikimedia.org/wiki/File:Bibi_Khanym_Mosque,_Samarkand.jpg>) | 26D | CC BY-SA 4.0 |
+| [Биби-Ханым 01](<https://commons.wikimedia.org/wiki/File:Самарканд._Биби-Ханым_01.jpg>) | Екатерина Борисова | CC BY-SA 4.0 |
 
 ## Libraries that only the tools use
 

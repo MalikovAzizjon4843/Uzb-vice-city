@@ -3,13 +3,14 @@
 | Stage | State |
 | --- | --- |
 | 0. Foundation | done |
-| 1. Driving: converter, world, vehicle and camera, then HUD and minimap | next |
-| 2. City life: traffic, signals, pedestrians, weather, sound | in progress |
+| 1. Driving: converter, world, vehicle and camera, HUD and minimap | done, see what is not checked |
+| 2. City life: traffic, signals, pedestrians, weather, sound | done, see what is not checked |
 | 3. Taxi | done, see what is not checked |
 | 4. Backend: accounts, garage, wallet | done, see what is not checked |
-| 5. Online race | |
+| 5. Online race | done, see what is not checked |
 | 6. Second city | done, see what is not checked |
-| 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | A to D accepted, E: first two landmarks wait for the owner's opinion |
+| 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | A to D accepted. E: the hotel and Registon accepted, the other four are done and wait for the owner's opinion |
+| 8. Phones and play over the internet | next |
 
 ## Stage 0
 
@@ -291,29 +292,42 @@ Not checked yet:
 
 ## Stage 7E: landmarks
 
-Done: the landmark system, the hotel "O‘zbekiston" and Registon with its three madrasas. An ordinary building is replaced
-when its block is built, the collider follows the new shape, the minimap shows a sign, and each landmark has its own light
-at night. Driven with a car in a test: it enters the niche of a portal and stops at the gate, and stops at a pillar of the
-hotel's canopy. No outside asset.
+Done: the landmark system, and models of the hotel "O‘zbekiston", Registon with its three madrasas, the Palace of
+Conventions, both clock towers, the Temurid museum with its fountain, and Bibixonim. An ordinary building is replaced when
+its block is built, the collider follows the new shape, the minimap shows a sign, and each landmark has its own light at
+night: orange, white, or white beams on the blind walls of the hotel. Driven with a car in a test: it enters the niche of a
+portal and stops at the gate, and stops at a pillar of the hotel's canopy. No outside asset.
 
 | Landmark | Triangles near | far |
 | --- | --- | --- |
-| Hotel | 2 801 | 153 |
+| Hotel | 2 816 | 168 |
 | Registon, all three | 14 760 | 880 |
+| Palace of Conventions | 3 554 | 208 |
+| Clock towers, both | 4 224 | 180 |
+| Museum with its fountain | 9 318 | 496 |
+| Bibixonim | 9 306 | 520 |
 
-Four street views with traffic: at most 145 draw calls and 442 000 triangles.
+Street views with traffic: at most 145 draw calls and 479 000 triangles. All tiles together take about half a second to paint
+when the game starts, and a city paints only those that it uses.
 
-Where the sizes come from: outlines from OpenStreetMap, heights mostly from its height tags. By proportion from photos: the
-portal of Tilla-Kori (27.4 m, the map says 30), its dome (34.6 m, the map says 31) and the domes of Sherdor (28.4 m, the map
-says 24).
+Where the sizes come from: outlines from OpenStreetMap, heights mostly from its height tags. By proportion from photos,
+because the map disagrees with them or has nothing:
+
+- the portal of Tilla-Kori (27.4 m, the map says 30), its dome (34.6 m, the map says 31) and the domes of Sherdor (28.4 m, the
+  map says 24);
+- the clock towers (30 m, the map says 20) and their halls (8 m, the map says 6);
+- the museum: terrace 3 m, edge of the roof 15 m, dome 31 m (the map says 1, 10 and 16);
+- the small domes of Bibixonim (29 m, the map says 25).
 
 Known gaps:
 
-- Guessed, because no photo was at hand: the back of the hotel and its low hall, the yards and back walls of the madrasas.
+- Guessed, because no photo was at hand: the back of the hotel and its low hall, the yards and back walls of the madrasas,
+  the sides and the back of the Palace of Conventions, the back of the
+  museum, and Bibixonim as a whole: photos showed its walls, towers and small domes, but neither the front of its gate nor
+  its main mosque.
 - The ground is flat: the hotel's steps and the sunken middle of Registon are missing.
-- The yards cannot be entered.
+- The yards cannot be entered. The clocks always show ten past ten.
 - The hexagonal trade dome behind Sherdor is still an ordinary building.
-- Not built yet: Kurantlar, the Temurid museum, the Palace of Conventions, Bibixonim.
 
 Not checked yet:
 
