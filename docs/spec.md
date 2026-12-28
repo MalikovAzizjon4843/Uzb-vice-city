@@ -35,6 +35,14 @@ itself, so a new city is one new JSON file and one converter run.
   compares the file with the blocks. A city without races needs neither.
 - Changing `center` makes all generated files of that city wrong. Run the converter again.
 
+### Landmarks
+
+`cities/{cityId}/landmarks.json` lists the famous buildings of a city and is optional. It is written by hand and validated
+by `parseLandmarks`. A landmark has `id`, `name`, `icon` (`dome` or `tower`, for the minimap), a position and one or more
+`parts`. A part names a `model` from `web/src/world/landmarks/models`, says where the middle of its front stands and where
+the front looks (`heading`, degrees clockwise from north), and `replaces` an outline: a building of the map whose centre is
+inside is not drawn and has no collider. This happens when a block is built in the game, so the blocks stay as they are.
+
 ## 3. Generated files
 
 ```
@@ -194,6 +202,10 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   of wall, glass, frame and accent, so every building brings its own colours. Neighbours within 70 m never share both design
   and wall colour unless eight tries fail.
 - Entrances and shops are on walls that look at a street of the same block within 45 m, else on the longest wall.
+- Landmarks (`world/landmarks`) are built by code and there from the start of the game. One landmark with all its parts has
+  at most 15 000 triangles near and 1 000 far; it changes at 170 m from its edge, and a test enforces the limits. Each is
+  one mesh per level. The collider is a simpler shape of the same model, so a car can drive into a portal's niche. Tiles
+  and light at night are painted by `tileAtlas.ts` and `shader.ts`, and only for the layers that the city uses.
 - Cornices, balconies, canopies, awnings and porticos are real geometry (`world/build/buildingTrim.ts`) in cells of 128 m
   within 90 m of the focus. Only the columns of porticos have colliders; they never stand on a carriageway.
 - World sets tone mapping (ACES) for everything lit. Sky, fog and other shaders of our own are painted in their final
@@ -228,7 +240,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 - The HUD is plain DOM, not Vue, because it changes every frame. It takes no pointer events. With a mouse the
   map is bottom left and the speed bottom right; after the first touch both move to the top left.
 - The minimap turns with the car and draws each nearby block once into a tile, at most one tile per frame.
-  The red line is the city border.
+  The red line is the city border. `WorldApi.landmarks` are shown as signs while they are inside the map's circle.
 - `HudApi.map` takes one route line and markers for the minimap. One module at a time uses it: the taxi, or a race.
 - `web/src/navigation` finds ways for the player. `RoadMap` remembers the roads of every block seen so far, also of
   unloaded ones. `RouteField` searches once per target; a route from anywhere is then cheap enough for every frame.

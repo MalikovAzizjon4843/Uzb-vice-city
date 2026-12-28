@@ -1,6 +1,7 @@
 export * from './units';
 export * from './geo';
 export * from './city';
+export * from './landmark';
 export * from './block';
 export * from './blockCodec';
 export * from './manifest';

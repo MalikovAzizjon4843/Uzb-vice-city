@@ -1,5 +1,6 @@
 import type { Texture } from 'three';
-import type { BlockIndex } from './geo';
+import type { BlockIndex, PlanePoint } from './geo';
+import type { LandmarkIcon } from './landmark';
 import type { MapPoint, Road } from './block';
 import type { GameContext, GameSystem } from './game';
 import type { SpawnPoint } from './manifest';
@@ -24,6 +25,9 @@ export interface WorldApi extends GameSystem {
   /** Loaded blocks with their roads and points in block-local metres, for the minimap and traffic. */
   readonly loadedBlocks: ReadonlyMap<string, LoadedBlock>;
 
+  /** Famous places of the city, for maps. The same for the whole game, loaded or not. */
+  readonly landmarks: readonly Landmark[];
+
   /** Called after a block appears in or leaves `loadedBlocks`. Returns the unsubscribe function. */
   onBlocksChanged(listener: () => void): () => void;
 
@@ -34,6 +38,12 @@ export interface WorldApi extends GameSystem {
   readonly darkness: number;
   /** A small picture of sky and street all around, for shiny things. The same object for the whole game. */
   readonly reflections: Texture;
+}
+
+export interface Landmark extends PlanePoint {
+  readonly id: string;
+  readonly name: string;
+  readonly icon: LandmarkIcon;
 }
 
 export type CreateWorld = (ctx: GameContext) => Promise<WorldApi>;
