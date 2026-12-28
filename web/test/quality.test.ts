@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { QualityName } from '../src/contracts/quality';
 import { QUALITY_LEVELS } from '../src/contracts/quality';
+import type { FirstLevel } from '../src/core/quality';
 import { AutoQuality, Quality } from '../src/core/quality';
 
 /** Runs for some seconds at a frame time that may depend on the level. */
@@ -39,6 +41,7 @@ describe('automatic quality', () => {
 });
 
 describe('chosen quality', () => {
+  const first = (level: QualityName, always = false): FirstLevel => ({ level, always });
   const store = (): { getItem(k: string): string | null; setItem(k: string, v: string): void } => {
     const kept = new Map<string, string>();
     return { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) };
@@ -46,7 +49,7 @@ describe('chosen quality', () => {
 
   it('changes the same object in place, tells about it and is remembered', () => {
     const kept = store(), told: string[] = [];
-    const quality = new Quality(kept, 'medium', (name) => told.push(name));
+    const quality = new Quality(kept, first('medium'), (name) => told.push(name));
     const { settings } = quality;
     expect([quality.choice, settings.name]).toEqual(['auto', 'medium']);
     quality.choice = 'low';
@@ -54,20 +57,31 @@ describe('chosen quality', () => {
     expect(told).toEqual(['low']);
     for (let i = 0; i < 5000; i++) quality.frame(6);
     expect(settings.name).toBe('low');
-    const again = new Quality(kept, 'medium', () => {});
+    const again = new Quality(kept, first('medium'), () => {});
     expect([again.choice, again.settings.name]).toEqual(['low', 'low']);
   });
 
   it('starts automatic with what it found last time, and works without storage', () => {
     const kept = store();
-    const first = new Quality(kept, 'medium', () => {});
-    for (let i = 0; i < 3000; i++) first.frame(6);
-    expect(first.settings.name).toBe('high');
-    expect(new Quality(kept, 'low', () => {}).settings.name).toBe('high');
+    const before = new Quality(kept, first('medium'), () => {});
+    for (let i = 0; i < 3000; i++) before.frame(6);
+    expect(before.settings.name).toBe('high');
+    expect(new Quality(kept, first('low'), () => {}).settings.name).toBe('high');
     const broken = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } };
-    const quality = new Quality(broken, 'low', () => {});
+    const quality = new Quality(broken, first('low'), () => {});
     quality.choice = 'high';
     expect(quality.settings.name).toBe('high');
+  });
+
+  it('starts at the bottom on every visit of a phone, climbs, and keeps what the player has chosen', () => {
+    const kept = store();
+    const phone = (): Quality => new Quality(kept, first('low', true), () => {});
+    const before = phone();
+    for (let i = 0; i < 3000; i++) before.frame(16.7);
+    expect(before.settings.name).toBe('high');
+    expect(phone().settings.name).toBe('low');
+    before.choice = 'medium';
+    expect(phone().settings.name).toBe('medium');
   });
 
   it('asks for less on every lower level', () => {

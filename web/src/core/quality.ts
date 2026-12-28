@@ -76,6 +76,13 @@ export interface QualityStore {
 
 const isName = (value: unknown): value is QualityName => QUALITY_NAMES.includes(value as QualityName);
 
+/** Where "auto" begins. */
+export interface FirstLevel {
+  readonly level: QualityName;
+  /** Also when it found another one last time. */
+  readonly always: boolean;
+}
+
 /** The level in use. `settings` changes in place, so everybody can keep a reference to it. */
 export class Quality {
   readonly settings: { -readonly [K in keyof QualitySettings]: QualitySettings[K] };
@@ -84,12 +91,12 @@ export class Quality {
   #choice: QualityChoice = 'auto';
   #auto: AutoQuality;
 
-  constructor(store: QualityStore | null, firstGuess: QualityName, changed: (name: QualityName) => void) {
+  constructor(store: QualityStore | null, first: FirstLevel, changed: (name: QualityName) => void) {
     this.#store = store;
     this.#changed = changed;
-    const [choice, found] = this.#read();
+    const [choice, last] = this.#read();
     this.#choice = choice;
-    this.#auto = new AutoQuality(found ?? firstGuess);
+    this.#auto = new AutoQuality(first.always ? first.level : (last ?? first.level));
     this.settings = { ...QUALITY_LEVELS[choice === 'auto' ? this.#auto.level : choice] };
   }
 

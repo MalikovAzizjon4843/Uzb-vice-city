@@ -208,6 +208,9 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
         );
       }
     },
+    setPaused(paused) {
+      if (paused) player.release();
+    },
     dispose() {
       player.dispose();
       model.dispose();

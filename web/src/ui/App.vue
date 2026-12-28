@@ -14,6 +14,8 @@ import { createRaceSession } from '../race/session';
 import { createLocalLedger } from '../taxi/localLedger';
 import { CARS } from '../vehicle/cars';
 import GameMenu from './GameMenu.vue';
+import { createPause } from './pause';
+import TurnHint from './TurnHint.vue';
 
 const query = new URLSearchParams(location.search);
 const city = selectCity(query.get('city'));
@@ -31,6 +33,24 @@ const quality = ref<QualityChoice>('auto');
 const level = ref<QualityName>('medium');
 
 let game: Game | null = null;
+const phone = matchMedia('(pointer: coarse)').matches;
+const pause = createPause({ phone, racing: () => race.value?.racing.value ?? false, setPaused: (paused) => game?.setPaused(paused) });
+const { waiting } = pause;
+const sight = new AbortController();
+document.addEventListener(
+  'visibilitychange',
+  () => {
+    if (status.value === 'ready') pause.hidden(document.hidden);
+  },
+  { signal: sight.signal },
+);
+// Another player's click starts the race for everybody in the room.
+watch(
+  () => race.value?.racing.value,
+  (racing) => {
+    if (racing && !document.hidden) pause.resume();
+  },
+);
 let stopReport: (() => void) | null = null;
 let probe: FrameProbe | null = null;
 let gone = false;
@@ -55,6 +75,7 @@ onMounted(async () => {
     stopReport = startPlayReport(server, account, city.id, () => created.metresDriven());
     race.value = createRaceSession({ cityId: city.id, game: created.race });
     status.value = 'ready';
+    if (document.hidden) pause.hidden(true);
   } catch (error) {
     console.error(error);
     status.value = 'failed';
@@ -76,6 +97,7 @@ watch(
 
 onBeforeUnmount(() => {
   gone = true;
+  sight.abort();
   stopReport?.();
   race.value?.dispose();
   game?.dispose();
@@ -94,6 +116,12 @@ onBeforeUnmount(() => {
     <p v-else>O'yin ochilmadi. Sahifani yangilab ko'ring.</p>
   </div>
 
+  <TurnHint v-if="phone && status === 'ready' && !waiting" />
+  <button v-if="waiting" type="button" class="cover pause" @click="pause.resume">
+    <strong>Pauza</strong>
+    <span>Davom etish uchun ekranga bosing</span>
+  </button>
+
   <GameMenu v-if="city && race && status === 'ready'" :city="city" :race="race" :invitation="query.get('room')" :account="account" :server="server" :quality="quality" :level="level" @quality="chooseQuality" />
 
   <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
@@ -110,6 +138,9 @@ body,
 }
 body {
   overflow: hidden;
+  /* A pull from the top would load the page again, and a long press would select text. */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
   background: #0b1220;
   color: #f9fafb;
   font-family: system-ui, sans-serif;
@@ -117,6 +148,9 @@ body {
 .stage {
   position: fixed;
   inset: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .stage canvas {
   display: block;
@@ -135,6 +169,17 @@ body {
 .cover h1,
 .cover p {
   margin: 0;
+}
+.pause {
+  width: 100%;
+  border: 0;
+  background: rgb(11 18 32 / 80%);
+  color: inherit;
+  font: 18px system-ui, sans-serif;
+  touch-action: manipulation;
+}
+.pause strong {
+  font-size: 40px;
 }
 .logo {
   width: 72px;

@@ -128,7 +128,7 @@ onBeforeUnmount(() => listeners.abort());
 .menu-button {
   position: fixed;
   /* Left of the sound button, on phones and with a mouse. */
-  top: calc(58px + env(safe-area-inset-top));
+  top: calc(64px + env(safe-area-inset-top));
   right: calc(72px + env(safe-area-inset-right));
   z-index: 6;
   display: grid;

@@ -36,6 +36,8 @@ export interface Game {
   readonly race: RaceApi;
   /** Set its `choice` from the menu. */
   readonly quality: Quality;
+  /** Stops or continues the loop and all sound. */
+  setPaused(paused: boolean): void;
   dispose(): void;
 }
 
@@ -66,10 +68,16 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
       renderer.domElement.remove();
     });
 
-    const quality = new Quality(browserStorage(), window.matchMedia('(pointer: coarse)').matches ? 'low' : 'medium', (name) => {
-      resize();
-      qualityChanged(name);
-    });
+    const phone = window.matchMedia('(pointer: coarse)').matches;
+    const quality = new Quality(
+      browserStorage(),
+      phone ? { level: 'low', always: true } : { level: 'medium', always: false },
+      (name) => {
+        resize();
+        qualityChanged(name);
+      },
+    );
+    let paused = false;
     const scene = new Scene();
     const camera = new PerspectiveCamera(60, 1, 0.1, 3000);
     const resize = (): void => {
@@ -79,6 +87,8 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      // A new size empties the picture, and nobody else draws it during a pause.
+      if (paused) renderer.render(scene, camera);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(host);
@@ -126,7 +136,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     let last: number | null = null;
     let metres = 0;
 
-    renderer.setAnimationLoop((now) => {
+    const frame = (now: number): void => {
       const started = performance.now();
       const frameDt = last === null ? 0 : Math.max(0, (now - last) / 1000);
       last = now;
@@ -145,10 +155,20 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
       renderer.info.reset();
       renderer.render(scene, camera);
       probe?.frame(renderer, now, performance.now() - started);
-    });
+    };
+    renderer.setAnimationLoop(frame);
     cleanups.push(() => void renderer.setAnimationLoop(null));
 
-    return { setCar: (carId, paint) => vehicle.setCar(carId, paint), metresDriven: () => metres, race, quality, dispose };
+    const setPaused = (next: boolean): void => {
+      if (next === paused) return;
+      paused = next;
+      // The time of the pause must not reach the game.
+      last = null;
+      for (const s of systems) s.setPaused?.(paused);
+      renderer.setAnimationLoop(paused ? null : frame);
+    };
+
+    return { setPaused, setCar: (carId, paint) => vehicle.setCar(carId, paint), metresDriven: () => metres, race, quality, dispose };
   } catch (error) {
     dispose();
     throw error;

@@ -17,6 +17,7 @@ const KEYS: Readonly<Record<string, Action>> = {
 const RESET_KEY = 'KeyR';
 
 export interface KeyboardInput extends DriveInputSource {
+  release(): void;
   dispose(): void;
 }
 
@@ -45,7 +46,8 @@ export function createKeyboardInput(target: EventTarget, onReset: () => void): K
   );
   target.addEventListener('keyup', (e) => void held.delete((e as KeyboardEvent).code), { signal });
   // The keyup is lost when the window loses focus, so the car would drive on alone.
-  target.addEventListener('blur', () => held.clear(), { signal });
+  const release = (): void => held.clear();
+  target.addEventListener('blur', release, { signal });
 
   return {
     sample(): DriveInput {
@@ -55,6 +57,7 @@ export function createKeyboardInput(target: EventTarget, onReset: () => void): K
       sampled.handbrake = isHeld('handbrake');
       return sampled;
     },
+    release,
     dispose: () => listeners.abort(),
   };
 }

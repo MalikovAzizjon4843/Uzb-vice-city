@@ -25,10 +25,12 @@ export function createAudio(
   const bank = createSampleBank();
   let output: { readonly audio: AudioContext; readonly scene: Soundscape } | null = null;
 
-  /** A hidden page draws no frames, so its last engine note would sound for ever. */
+  let paused = false;
+
+  /** Without frames the last engine note would sound for ever: a hidden page draws none, and neither does a pause. */
   const sync = (): void => {
     if (!output) return;
-    const audible = button.on && !document.hidden;
+    const audible = button.on && !paused && !document.hidden;
     output.scene.setVolume(audible ? 1 : 0);
     // Fails when the browser still waits for a gesture; the next gesture tries again.
     void (audible ? output.audio.resume() : output.audio.suspend()).catch(() => {});
@@ -44,6 +46,7 @@ export function createAudio(
   };
   const onGesture = (): void => {
     if (output?.audio.state === 'running') return;
+    // The tap that ends a pause gets here before the pause has ended. Phones want the sound made during a tap.
     start();
     sync();
   };
@@ -109,6 +112,10 @@ export function createAudio(
       }
       if (bumped) output.scene.bump(target.bumpStrength);
       if (struck) output.scene.thunder(weather.strikeDistance);
+    },
+    setPaused(next) {
+      paused = next;
+      sync();
     },
     dispose() {
       listeners.abort();

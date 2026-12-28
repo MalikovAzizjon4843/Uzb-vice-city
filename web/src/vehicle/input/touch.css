@@ -35,6 +35,12 @@
   height: 96px;
   border-radius: 48px;
 }
+/* Thumbs miss. The wheel turns from wherever it was touched, so it may be grabbed outside of its picture. */
+.touch-steer::before {
+  content: '';
+  position: absolute;
+  inset: -44px -2px -36px -18px;
+}
 .touch-knob {
   display: grid;
   place-items: center;
@@ -71,4 +77,37 @@
   width: 72px;
   height: 52px;
   border-radius: 14px;
+}
+
+/* On its side a phone has width but, below the browser's bars, hardly any height. */
+@media (orientation: landscape) {
+  .touch-steer {
+    width: 220px;
+    height: 104px;
+    border-radius: 52px;
+  }
+  .touch-steer::before {
+    inset: -56px -20px -36px -18px;
+  }
+  .touch-gas {
+    width: 92px;
+    height: 128px;
+  }
+  .touch-brake {
+    right: calc(120px + env(safe-area-inset-right));
+    width: 88px;
+    height: 128px;
+  }
+  .touch-handbrake,
+  .touch-reset {
+    right: calc(220px + env(safe-area-inset-right));
+    width: 80px;
+    height: 58px;
+  }
+  .touch-handbrake {
+    bottom: calc(36px + env(safe-area-inset-bottom));
+  }
+  .touch-reset {
+    bottom: calc(106px + env(safe-area-inset-bottom));
+  }
 }

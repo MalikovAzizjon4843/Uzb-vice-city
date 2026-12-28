@@ -6,6 +6,7 @@ import './touch.css';
 const STEER_TRAVEL = 70;
 
 export interface TouchInput extends DriveInputSource {
+  release(): void;
   dispose(): void;
 }
 
@@ -56,10 +57,12 @@ export function createTouchInput(host: HTMLElement, onReset: () => void): TouchI
     },
     { signal },
   );
-  onRelease(steer, signal, (e) => {
-    if (e.pointerId !== finger) return;
+  const straighten = (): void => {
     finger = null;
     setSteer(0);
+  };
+  onRelease(steer, signal, (e) => {
+    if (e.pointerId === finger) straighten();
   });
 
   const button = (className: string, label: string): HTMLButtonElement => {
@@ -70,6 +73,7 @@ export function createTouchInput(host: HTMLElement, onReset: () => void): TouchI
     root.append(el);
     return el;
   };
+  const lifts = [straighten];
   const hold = (el: HTMLElement, set: (down: boolean) => void): void => {
     el.addEventListener(
       'pointerdown',
@@ -80,10 +84,12 @@ export function createTouchInput(host: HTMLElement, onReset: () => void): TouchI
       },
       { signal },
     );
-    onRelease(el, signal, () => {
+    const lift = (): void => {
       el.classList.remove('down');
       set(false);
-    });
+    };
+    lifts.push(lift);
+    onRelease(el, signal, lift);
   };
   hold(button('touch-brake', 'Tormoz'), (down) => (sampled.brake = Number(down)));
   hold(button('touch-gas', 'Gaz'), (down) => (sampled.throttle = Number(down)));
@@ -93,6 +99,7 @@ export function createTouchInput(host: HTMLElement, onReset: () => void): TouchI
   host.append(root);
   return {
     sample: (): DriveInput => sampled,
+    release: () => lifts.forEach((lift) => lift()),
     dispose() {
       listeners.abort();
       root.remove();

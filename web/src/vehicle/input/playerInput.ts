@@ -4,6 +4,8 @@ import { mergeInput } from './merge';
 import { createTouchInput } from './touch';
 
 export interface PlayerInput extends DriveInputSource {
+  /** Lets go of everything, for a pause in which the end of a press could get lost. */
+  release(): void;
   dispose(): void;
 }
 
@@ -13,6 +15,10 @@ export function createPlayerInput(host: HTMLElement, onReset: () => void): Playe
   const touch = createTouchInput(host, onReset);
   return {
     sample: () => mergeInput(keyboard.sample(), touch.sample()),
+    release() {
+      keyboard.release();
+      touch.release();
+    },
     dispose() {
       keyboard.dispose();
       touch.dispose();
