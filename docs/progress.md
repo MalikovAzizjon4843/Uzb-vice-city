@@ -9,7 +9,7 @@
 | 4. Backend: accounts, garage, wallet | done, see what is not checked |
 | 5. Online race | |
 | 6. Second city | done, see what is not checked |
-| 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | A done, waits for the owner's opinion |
+| 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | A to D accepted, E: first two landmarks wait for the owner's opinion |
 
 ## Stage 0
 
@@ -288,3 +288,33 @@ Not checked yet:
 
 - FPS on the owner's computer, a real phone, Safari and Firefox.
 - The sound of a kerb by ear.
+
+## Stage 7E: landmarks
+
+Done: the landmark system, the hotel "O‘zbekiston" and Registon with its three madrasas. An ordinary building is replaced
+when its block is built, the collider follows the new shape, the minimap shows a sign, and each landmark has its own light
+at night. Driven with a car in a test: it enters the niche of a portal and stops at the gate, and stops at a pillar of the
+hotel's canopy. No outside asset.
+
+| Landmark | Triangles near | far |
+| --- | --- | --- |
+| Hotel | 2 801 | 153 |
+| Registon, all three | 14 760 | 880 |
+
+Four street views with traffic: at most 145 draw calls and 442 000 triangles.
+
+Where the sizes come from: outlines from OpenStreetMap, heights mostly from its height tags. By proportion from photos: the
+portal of Tilla-Kori (27.4 m, the map says 30), its dome (34.6 m, the map says 31) and the domes of Sherdor (28.4 m, the map
+says 24).
+
+Known gaps:
+
+- Guessed, because no photo was at hand: the back of the hotel and its low hall, the yards and back walls of the madrasas.
+- The ground is flat: the hotel's steps and the sunken middle of Registon are missing.
+- The yards cannot be entered.
+- The hexagonal trade dome behind Sherdor is still an ordinary building.
+- Not built yet: Kurantlar, the Temurid museum, the Palace of Conventions, Bibixonim.
+
+Not checked yet:
+
+- FPS on the owner's computer, a real phone, Safari and Firefox.

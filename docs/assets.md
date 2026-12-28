@@ -25,6 +25,20 @@ and names are made up and follow no real car. What they mirror is painted by `we
 
 All sounds are computed by `web/src/audio/samples.ts`. No recordings are used.
 
+## Photos that were only looked at
+
+Landmarks are built by code in `web/src/world/landmarks`, and their tiles are painted by `tileAtlas.ts`. These photos from
+Wikimedia Commons showed what the buildings look like. None is in the repository or used as a texture.
+
+| Photo | Author | Licence |
+| --- | --- | --- |
+| [Hotel Uzbekistan](https://commons.wikimedia.org/wiki/File:Hotel_Uzbekistan.jpg) | Just2Roz | CC0 |
+| [Hotel Usbekistan und Kongresspalast](https://commons.wikimedia.org/wiki/File:Hotel_Usbekistan_und_Kongresspalast,_Taschkent.jpg) | Doris Ingeborg Lohse | CC BY-SA 4.0 |
+| [Registan 01](https://commons.wikimedia.org/wiki/File:Registan_01.jpg) | Bernard Gagnon | CC0 |
+| [Registan square at night](https://commons.wikimedia.org/wiki/File:Registan_square_Samarkand,_Uzbekistan,_at_night.jpg) | Benjamin Goetzinger | CC BY-SA 4.0 |
+| [Registan, Sherdor madrasa](https://commons.wikimedia.org/wiki/File:Registan,_Sherdor_madrasa.jpg) | Azamat Samatov | CC BY-SA 4.0 |
+| [Tilla-Kori](https://commons.wikimedia.org/wiki/File:Самарканд,_Тилля_Кори.jpg) | Nikolai Bulykin | CC BY-SA 4.0 |
+
 ## Libraries that only the tools use
 
 | What | Licence | Used in |
