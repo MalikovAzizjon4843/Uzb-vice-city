@@ -330,35 +330,162 @@ const PAINTS: Readonly<Record<Layer, Paint>> = {
     p.shade(0.95 + 0.05 * grain(Math.floor(x * 32), Math.floor(y * 32), 32));
     p.line([200, 194, 184], Math.min(fract(x * 2) / 2, fract(y * 4 / 3.2) / 2), 0.004);
   },
+  [Layer.Glazing]: (p, x, y) => {
+    p.fill(hex(0x20262c));
+    p.a = 1;
+    const dx = Math.abs(x - 0.5);
+    // Mullions of the glass wall, then the pointed line and the frame. The tile is four times as high as wide.
+    const bars = Math.min(Math.abs(wrap(x * 3)) / 3 - 0.006, Math.abs(wrap(y * 11)) / 11 - 0.0018);
+    p.inside(hex(0x3a424a), bars);
+    const line = Math.abs(arch(x - 0.5, y, 0.37, 0.95)) - 0.011;
+    const frame = Math.max(dx - 0.46, y - 0.985) > 0 ? -1 : 1;
+    p.inside([240, 238, 232], Math.min(line, frame));
+    p.a *= clamp01(0.5 + Math.min(line, frame, bars) / PIXEL);
+  },
+  [Layer.Relief]: (p, x, y) => {
+    p.fill([240, 238, 232]);
+    const dx = wrap(x * 2), dy = wrap(y * 2), cx = wrap(x * 2 + 0.5), cy = wrap(y * 2 + 0.5);
+    const d = Math.min(Math.abs(star(dx, dy, 0.3)), Math.abs(star(cx, cy, 0.3)), Math.abs(Math.abs(dx) - Math.abs(dy)) * 0.7);
+    // Grooves lie in the shade, their lower edges catch the light.
+    p.over([186, 180, 170], clamp01(1 - d / 0.055));
+    p.inside([252, 250, 246], Math.hypot(dx, dy) - 0.09, 0.02);
+  },
+  [Layer.Stalactite]: (p, x, y) => {
+    const row = Math.floor(y * 3), t = fract(y * 3), s = fract(x + (row % 2) / 2) - 0.5;
+    p.fill([238, 235, 228]);
+    p.shade(0.86 + 0.14 * t);
+    const d = arch(s, t, 0.4, 0.86);
+    p.inside([206, 200, 190], d);
+    if (d < 0) p.shade(0.72 + 0.32 * (1 - t) + 0.12 * s);
+    p.inside([250, 248, 242], Math.abs(d + 0.03) - 0.02);
+    p.over([170, 164, 154], t < 0.05 ? 0.7 : 0);
+  },
+  [Layer.Medallion]: (p, x, y) => {
+    p.fill([240, 238, 232]);
+    const dy = y - 0.3, dx = x - 0.5, far = Math.hypot(dx, dy), turn = Math.atan2(dy, dx);
+    p.line([190, 184, 174], box(dx, y - 0.5, 0.46, 0.46), 0.012);
+    if (dy > 0) {
+      p.inside(GOLD, Math.abs(far - 0.36) - 0.07);
+      if (Math.abs(far - 0.36) < 0.06) p.shade(0.85 + 0.3 * Math.abs(fract((turn / Math.PI) * 12) - 0.5) * 2);
+      p.inside(hex(0xf6e2a0), Math.abs(far - 0.27) - 0.012);
+      p.inside([206, 200, 190], flower(dx, dy - 0.1, 0.13, 8));
+    }
+    p.inside(GOLD, box(dx, dy + 0.03, 0.43, 0.014));
+  },
+  [Layer.Girih]: (p, x, y) => {
+    p.fill(hex(0x24324a));
+    p.a = 0.8;
+    const dx = x - 0.5, dy = (y - 0.5) * 1.3, far = Math.hypot(dx, dy);
+    const sx = wrap(x * 2), sy = wrap(y * 3);
+    let d = Math.min(Math.abs(star(sx, sy, 0.27)), Math.abs(Math.abs(sx) - Math.abs(sy)) * 0.7) / 2.4;
+    if (far < 0.24) d = Math.min(Math.abs(far - 0.215), Math.abs(flower(dx, dy, 0.13, 5)));
+    const line = Math.min(d - 0.013, Math.min(x, 1 - x, y, 1 - y) - 0.02);
+    p.inside([238, 236, 230], line);
+    p.a *= clamp01(0.5 + line / PIXEL);
+  },
+  [Layer.Zigzag]: (p, x, y) =>
+    bricks(p, x, y, 32, (i, j) => {
+      const at = (i + Math.abs((j % 16) - 8)) % 16;
+      return at === 0 ? NAVY : at === 8 ? TURQUOISE : null;
+    }),
+  [Layer.PlainRib]: (p, x, y) => {
+    p.fill(hex(0x3aa58c));
+    p.shade(0.96 + 0.06 * grain(Math.floor(x * 8), Math.floor(y * 24), 24));
+    rib(p, x);
+  },
+  [Layer.FlowerRib]: (p, x, y) => {
+    p.fill(DOME);
+    p.shade(0.84 + 0.22 * grain(Math.floor(x * 6), Math.floor(y * 48), 48));
+    // Rosettes in rows that get closer towards the tip, and lines between them.
+    const row = wrap(y * 9), size = Math.abs(x - 0.5) * 1.1 + Math.abs(row) * 0.9;
+    p.over(NAVY, Math.abs(Math.abs(row) - 0.46) < 0.035 ? 0.8 : 0);
+    p.inside(PALE, size - 0.4, 0.03);
+    p.inside(hex(0x7a4a3a), size - 0.33, 0.03);
+    p.inside(PALE, size - 0.17, 0.03);
+    p.inside(NAVY, size - 0.09, 0.03);
+    rib(p, x);
+  },
+  [Layer.Clock]: (p, x, y) => {
+    p.fill([238, 235, 228]);
+    const dx = x - 0.5, dy = y - 0.5, far = Math.hypot(dx, dy), turn = Math.atan2(dx, dy) / (Math.PI * 2);
+    p.line([180, 174, 164], box(dx, dy, 0.47, 0.47), 0.01);
+    p.inside(hex(0x141a2c), far - 0.42);
+    p.line([236, 232, 220], far - 0.4, 0.008);
+    const hour = wrap(turn * 12) / 12, isQuarter = Math.abs(wrap(turn * 4)) < 0.1;
+    p.inside([236, 232, 220], Math.max(Math.abs(hour) * far * 6.28 - (isQuarter ? 0.02 : 0.012), Math.abs(far - 0.325) - 0.045));
+    // Ten past ten.
+    for (const [at, long, wide] of [[10.17 / 12, 0.2, 0.02], [2 / 12, 0.31, 0.013]] as const) {
+      const c = Math.cos(at * Math.PI * 2), s = Math.sin(at * Math.PI * 2);
+      const along = dx * s + dy * c, off = dx * c - dy * s;
+      p.inside(GOLD, Math.max(Math.abs(off) - wide, along - long, -along - 0.05));
+    }
+    p.inside(GOLD, far - 0.03);
+  },
 };
 
+/** A lion with a sun that has a face behind its back. Few colours and thick edges, because it is seen from the square. */
+function rib(p: Painter, x: number): void {
+  // The groove between two ribs lies at the edge of the tile.
+  const s = Math.abs(x - 0.5) * 2;
+  p.over(NAVY, 0.45 * clamp01((s - 0.78) * 5));
+  p.shade(1.12 - 0.55 * s ** 2.5);
+}
+
 function catAndSun(p: Painter, x: number, y: number): void {
-  vines(p, x * 2, y * 2);
-  // Walks to the right.
+  const RUST = hex(0x9a3f12), LION = hex(0xf0a030), LIGHT = hex(0xffd873), SKIN = hex(0xf7dcae);
   const ellipse = (cx: number, cy: number, w: number, h: number): number => (Math.hypot((x - cx) / w, (y - cy) / h) - 1) * Math.min(w, h);
-  const angle = Math.atan2(y - 0.6, x - 0.4), sun = Math.hypot(x - 0.4, (y - 0.6) * 0.85);
-  p.inside(PALE, sun - 0.29 - 0.03 * Math.cos(angle * 20));
-  p.inside(GOLD, sun - 0.27 - 0.03 * Math.cos(angle * 20));
-  p.inside(PALE, sun - 0.19);
-  p.inside(hex(0xf0c989), sun - 0.175);
-  // Eyes, brows and mouth of the sun.
-  for (const s of [-1, 1]) {
-    p.inside(DARK, ellipse(0.4 + s * 0.06, 0.68, 0.025, 0.014));
-    p.line(DARK, Math.hypot(x - 0.4 - s * 0.06, y - 0.68) - 0.05 + (y < 0.7 ? 1 : 0), 0.006);
+  /** A limb between two points, thinner at its end. */
+  const limb = (ax: number, ay: number, bx: number, by: number, r0: number, r1: number): number => {
+    const dx = bx - ax, dy = by - ay, t = clamp01(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
+    return Math.hypot(x - ax - dx * t, y - ay - dy * t) - r0 - (r1 - r0) * t;
+  };
+  p.fill(NAVY);
+  p.shade(0.95 + 0.1 * grain(Math.floor(x * 24), Math.floor(y * 24), 24));
+  for (const [cx, cy, r] of [[0.08, 0.92, 0.05], [0.92, 0.92, 0.05], [0.66, 0.9, 0.035], [0.94, 0.3, 0.035], [0.5, 0.07, 0.035]] as const) {
+    p.inside(TURQUOISE, flower(x - cx, y - cy, r, 6));
+    p.inside(PALE, Math.hypot(x - cx, y - cy) - r * 0.35);
   }
-  const tail = Math.hypot(x - 0.12, y - 0.55) - 0.11;
-  const legs = Math.min(
-    ...([[0.22, 0.16], [0.32, 0.19], [0.62, 0.19], [0.74, 0.16]] as const).map(([cx, cy]) => box(x - cx - (y - 0.2) * 0.12, y - cy, 0.032, 0.13)),
-  );
-  const body = Math.min(ellipse(0.45, 0.38, 0.33, 0.13), ellipse(0.66, 0.44, 0.13, 0.14), legs);
-  const head = Math.min(ellipse(0.82, 0.55, 0.11, 0.12), ellipse(0.76, 0.67, 0.03, 0.04), ellipse(0.88, 0.67, 0.03, 0.04));
-  const cat = Math.min(body, head, x < 0.16 || y > 0.55 ? Math.abs(tail) - 0.018 : 1);
-  p.inside(NAVY, cat - 0.014);
-  p.inside(hex(0xe08a2a), cat);
-  if (body < -0.004 && head > 0.01) p.line(hex(0x5a2c12), wrap((x + 0.35 * Math.abs(y - 0.4)) * 11) / 11, 0.009);
-  for (const cx of [0.79, 0.86]) p.inside(DARK, ellipse(cx, 0.57, 0.012, 0.014));
-  p.inside(PALE, ellipse(0.83, 0.5, 0.05, 0.03));
-  p.inside(DARK, ellipse(0.835, 0.515, 0.014, 0.01));
+
+  const sx = 0.36, sy = 0.66, far = Math.hypot(x - sx, y - sy), turn = Math.atan2(y - sy, x - sx);
+  // Pointed rays, every other one longer.
+  const ray = Math.abs(fract((turn / Math.PI) * 9) - 0.5) * 2;
+  p.inside(LIGHT, far - 0.2 - 0.11 * ray);
+  p.inside(hex(0xe07818), far - 0.205);
+  p.inside(SKIN, far - 0.18);
+  for (const s of [-1, 1]) {
+    p.inside(PALE, ellipse(sx + s * 0.07, sy + 0.03, 0.04, 0.02));
+    p.inside(DARK, Math.hypot(x - sx - s * 0.07, y - sy - 0.03) - 0.017);
+    if (y > sy + 0.05) p.line(DARK, Math.hypot(x - sx - s * 0.075, (y - sy - 0.03) * 1.1) - 0.055, 0.009);
+  }
+  p.line(hex(0xb06a3c), Math.max(Math.abs(x - sx) - 0.002, Math.abs(y - sy + 0.02) - 0.04), 0.004);
+  p.inside(hex(0xc0392b), ellipse(sx, sy - 0.09, 0.03, 0.012));
+
+  const tail = Math.min(limb(0.14, 0.4, 0.05, 0.52, 0.022, 0.018), limb(0.05, 0.52, 0.1, 0.68, 0.018, 0.015));
+  const tuft = ellipse(0.11, 0.71, 0.03, 0.045);
+  const behind = Math.min(limb(0.3, 0.3, 0.4, 0.1, 0.055, 0.028), limb(0.66, 0.3, 0.58, 0.1, 0.05, 0.028));
+  const near = Math.min(limb(0.2, 0.3, 0.12, 0.09, 0.065, 0.03), limb(0.7, 0.34, 0.88, 0.15, 0.055, 0.03));
+  const paws = Math.min(...([[0.14, 0.07], [0.42, 0.08], [0.6, 0.08], [0.91, 0.13]] as const).map(([cx, cy]) => ellipse(cx, cy, 0.045, 0.026)));
+  const trunk = Math.min(ellipse(0.24, 0.35, 0.14, 0.125), ellipse(0.45, 0.36, 0.27, 0.1), ellipse(0.66, 0.41, 0.13, 0.14));
+  const hx = 0.79, hy = 0.6, hd = Math.hypot(x - hx, y - hy);
+  const mane = hd - 0.165 - 0.018 * Math.cos(Math.atan2(y - hy, x - hx) * 14);
+  // A pale line around everything keeps the animal apart from the sun and the blue.
+  p.inside(PALE, Math.min(tail, tuft, behind, near, paws, trunk, mane) - 0.014);
+  p.inside(hex(0xc87818), behind);
+  p.inside(LION, Math.min(tail, near, paws, trunk));
+  if (trunk < 0) p.over(LIGHT, 0.55 * clamp01((0.32 - y) * 9));
+  // Stripes hang from the back.
+  if (trunk < -0.008 && y > 0.3 && x < 0.64) p.line(RUST, wrap((x + 0.25 * (y - 0.4)) * 13) / 13, 0.011 * clamp01((y - 0.28) * 9));
+  p.inside(RUST, Math.min(tuft, mane));
+  if (mane < -0.01 && hd > 0.115) p.line(LION, wrap((Math.atan2(y - hy, x - hx) / Math.PI) * 9) * 0.045, 0.006);
+  for (const s of [-1, 1]) p.inside(LION, Math.hypot(x - hx - s * 0.085, y - hy - 0.095) - 0.036);
+  p.inside(LION, ellipse(hx, hy, 0.105, 0.115));
+  p.inside(PALE, Math.min(ellipse(hx - 0.028, hy - 0.05, 0.042, 0.034), ellipse(hx + 0.028, hy - 0.05, 0.042, 0.034)));
+  p.inside(DARK, ellipse(hx, hy - 0.022, 0.027, 0.017));
+  p.line(DARK, Math.max(Math.abs(x - hx), Math.abs(y - hy + 0.055) - 0.02), 0.005);
+  for (const s of [-1, 1]) {
+    p.inside(PALE, ellipse(hx + s * 0.045, hy + 0.03, 0.026, 0.02));
+    p.inside(DARK, Math.hypot(x - hx - s * 0.045, y - hy - 0.03) - 0.013);
+  }
 }
 
 /** RGBA, one layer after another, the lowest row first. Layers that nobody uses stay black, which saves time. */

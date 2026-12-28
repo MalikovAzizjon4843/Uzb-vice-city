@@ -18,9 +18,9 @@ export function buildSherdor(to: Sculptor): void {
   if (!to.isFar) {
     // A big cat with the sun on its back on either side of the arch, both walking to the middle.
     const face = to.wall(14.6, -3.1, -14.6, -3.1);
-    const cat = { layer: Layer.CatAndSun, glow: 0.62 } as const;
-    face.rect(5.7, 22.5, 9.9, 26, { ...cat, repeat: [1, 1] }, 0.03);
-    face.rect(19.3, 22.5, 23.5, 26, { ...cat, repeat: [-1, 1] }, 0.03);
+    const cat = { layer: Layer.CatAndSun, glow: 0.8 } as const;
+    face.rect(5.6, 22.5, 10.6, 26.4, { ...cat, repeat: [1, 1] }, 0.03);
+    face.rect(18.6, 22.5, 23.6, 26.4, { ...cat, repeat: [-1, 1] }, 0.03);
   }
   addWings(to, 14.6, 28.6, 15, 9);
   for (const side of [-1, 1]) {

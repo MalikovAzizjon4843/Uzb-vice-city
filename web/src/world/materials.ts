@@ -457,8 +457,8 @@ const INPUTS = {
     fill: 'vDetail = detail.xy;\nvWall = detail.zw;',
   },
   landmark: {
-    declare: 'varying vec2 vDetail;\nflat varying float vLayer;\nvarying float vGlow;', attribute: 'attribute vec4 detail;',
-    fill: 'vDetail = detail.xy;\nvLayer = detail.z;\nvGlow = color.a;',
+    declare: 'varying vec2 vDetail;\nflat varying float vLayer;\nvarying float vGlow;\nflat varying float vLamp;', attribute: 'attribute vec4 detail;',
+    fill: 'vDetail = detail.xy;\nvLayer = detail.z;\nvLamp = detail.w;\nvGlow = color.a;',
   },
 } as const;
 

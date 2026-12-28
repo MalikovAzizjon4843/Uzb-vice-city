@@ -31,8 +31,27 @@ export const Layer = {
   TopFloor: 21,
   Lobby: 22,
   Concrete: 23,
+  /** One tall window of dark glass with a white pointed line. */
+  Glazing: 24,
+  /** Carved white stone. */
+  Relief: 25,
+  /** Small white vaults below the edge of a roof. */
+  Stalactite: 26,
+  Medallion: 27,
+  Clock: 28,
+  /** White straps around a round sign, in front of dark glass. */
+  Girih: 29,
+  /** One rib of a dome of plain glazed metal. */
+  PlainRib: 30,
+  /** One rib of a dome with rows of rosettes. */
+  FlowerRib: 31,
+  /** Zigzag lines of glazed bricks that run up a wall. */
+  Zigzag: 32,
 } as const;
 export type Layer = (typeof Layer)[keyof typeof Layer];
+
+/** Tiles that cover one rib from the foot of a dome to its tip. */
+export const RIBS: ReadonlySet<number> = new Set([Layer.Rib, Layer.PlainRib, Layer.FlowerRib]);
 
 export const LAYER_COUNT = Object.keys(Layer).length;
 
@@ -62,6 +81,15 @@ export const LAYER_SIZE: Readonly<Record<Layer, readonly [number, number]>> = {
   [Layer.TopFloor]: [4.8, 4],
   [Layer.Lobby]: [4.8, 4.2],
   [Layer.Concrete]: [4, 4],
+  [Layer.Glazing]: [5, 22],
+  [Layer.Relief]: [2, 2],
+  [Layer.Stalactite]: [1.6, 3.2],
+  [Layer.Medallion]: [4, 4],
+  [Layer.Clock]: [2.5, 2.5],
+  [Layer.Girih]: [4, 5.5],
+  [Layer.PlainRib]: [2, 10],
+  [Layer.FlowerRib]: [1.2, 9],
+  [Layer.Zigzag]: [3.2, 3.2],
 };
 
 /** Metres from a screen to the wall behind it. */

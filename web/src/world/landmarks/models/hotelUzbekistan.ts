@@ -1,5 +1,6 @@
 import { Layer } from '../layers';
 import type { Face, Sculptor, Skin } from '../sculptor';
+import { Lamp } from '../sculptor';
 
 /**
  * The hotel like an open book. Outline and height are those of the map: 60 m, with a staircase tower of 65 m behind and a
@@ -16,8 +17,10 @@ const SCREENS = BASE + ROWS * 3.1;
 const FINS = SCREENS + 3.1;
 const TOP_FLOOR = FINS + 4;
 
-const FRAME: Skin = { layer: Layer.Concrete, tint: 0xf3efe6, glow: 0.14 };
-const PLAIN: Skin = { layer: Layer.Concrete, tint: 0xe9e2d4, glow: 0.1 };
+const FRAME: Skin = { layer: Layer.Concrete, tint: 0xf3efe6, glow: 0.12, lamp: Lamp.White };
+const PLAIN: Skin = { layer: Layer.Concrete, tint: 0xe9e2d4, glow: 0.05, lamp: Lamp.White };
+/** Lamps on the ground light the blind walls from below. */
+const WASHED: Skin = { layer: Layer.Concrete, tint: 0xe9e2d4, glow: (y) => 0.04 + 0.62 * Math.exp(-y / 17), lamp: Lamp.Beams };
 const STONE: Skin = { layer: Layer.Marble, tint: 0x9a6a5c, glow: 0.12 };
 const ROOF: Skin = { layer: Layer.Plain, tint: 0x8f8c86, glow: 0 };
 const GOLD: Skin = { layer: Layer.Plain, tint: 0xf0c04a, glow: 1 };
@@ -44,7 +47,9 @@ export function buildHotelUzbekistan(to: Sculptor): void {
   for (const side of [-1, 1]) {
     const [fx, fz, bx, bz] = [side * HALF_FRONT, frontAt(HALF_FRONT), side * HALF_BACK, backAt(HALF_BACK)];
     const end = side < 0 ? to.wall(fx, fz, bx, bz) : to.wall(bx, bz, fx, fz);
-    end.rect(0, 0, Infinity, HEIGHT, PLAIN, 0.05);
+    // In rows, because light is given at corners.
+    const rows = [0, 8, 16, 28, 44, HEIGHT];
+    for (let i = 1; i < rows.length; i++) end.rect(0, rows[i - 1]!, Infinity, rows[i]!, WASHED, 0.05);
     if (to.isFar) continue;
     const near = side < 0 ? 0 : HALF_FRONT * 2;
     // Edge of the end wall, seen from the front.

@@ -4,7 +4,7 @@ import type { LandmarkConfig } from '../../contracts/landmark';
 import { ColliderWriter } from '../build/buildings';
 import type { MeshData, TrimeshData } from '../build/payload';
 import { MODELS } from './models';
-import { Sculptor } from './sculptor';
+import { Lamp, Sculptor } from './sculptor';
 
 /** Limits for one landmark with all its parts. A test holds every model to them. */
 export const NEAR_TRIANGLES = 15_000;
@@ -27,6 +27,7 @@ export function buildLandmark(landmark: LandmarkConfig, projection: Projection):
       const { x, z } = projection.toWorld(at);
       to.moveTo(x, z, (heading * Math.PI) / 180);
       to.flood = found.flood ?? (() => 0);
+      to.lamp = found.lamp ?? Lamp.Sodium;
       found.build(to);
     }
     return to;

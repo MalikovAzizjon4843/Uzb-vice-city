@@ -3,7 +3,8 @@ import { LAYER_SIZE, Layer, SCREEN_DEPTH } from './layers';
 const size = (layer: Layer): string => `vec2(${LAYER_SIZE[layer].map((v) => v.toFixed(2)).join(', ')})`;
 
 /**
- * Walls of famous buildings. vDetail: place on the tile. vLayer: which tile (layers.ts). vGlow: floodlight at night.
+ * Walls of famous buildings. vDetail: place on the tile. vLayer: which tile (layers.ts). vGlow: floodlight at night,
+ * vLamp: its kind (Lamp in sculptor.ts).
  * Runs in the same place as the other shaders of materials.ts.
  */
 export const LANDMARK = /* glsl */ `
@@ -48,14 +49,22 @@ diffuseColor.a = 1.0;
 vec3 halfway = normalize(eye + uSun);
 totalEmissiveRadiance += (uSky * (0.05 + 0.4 * grazing) + vec3(1.0, 0.93, 0.8) * pow(max(dot(halfway, out3), 0.0), 60.0) * 0.3) * glaze * (1.0 - uNight);
 if (vLayer > ${Layer.Screen}.0 - 0.5 && layer != ${Layer.Concrete}) {
-  // Rooms where someone is awake.
-  float lit = step(layer == ${Layer.Lobby} ? 0.1 : 0.58, pick);
+  // Rooms where someone is awake. A hall behind a tall window is always lit, below more than above.
+  float lit = layer == ${Layer.Glazing} ? 0.75 - 0.5 * fract(vDetail.y) : step(layer == ${Layer.Lobby} ? 0.1 : 0.58, pick);
   vec3 warm = mix(vec3(1.0, 0.45, 0.13), vec3(1.0, 0.70, 0.36), fract(pick * 13.7));
   totalEmissiveRadiance += warm * (glass * lit * (0.4 + 0.35 * fract(pick * 5.1)) * uNight);
 }
-// Floodlight of sodium lamps, nearly white on what they are close to.
-vec3 lamp = mix(vec3(1.0, 0.52, 0.16), vec3(1.0, 0.66, 0.30), vGlow);
-totalEmissiveRadiance += color * lamp * (vGlow * uNight) * (1.0 - glass);
+// Floodlight of sodium lamps, nearly white on what they are close to, or of white ones.
+vec3 lamp = vLamp < 0.5 ? mix(vec3(1.0, 0.52, 0.16), vec3(1.0, 0.66, 0.30), vGlow) : vec3(1.0, 0.80, 0.56);
+float lamps = vGlow;
+if (vLamp > 1.5) {
+  // One lamp every six metres at the foot of the wall. Its beam gets wider and weaker upwards.
+  float along = dot(vWorld.xz, normalize(vec2(out3.z, -out3.x) + 1e-5));
+  float off = (fract(along / 6.0) - 0.5) * 6.0;
+  float wide = 0.7 + 0.075 * vWorld.y;
+  lamps *= 0.35 + 1.1 * exp(-off * off / (wide * wide));
+}
+totalEmissiveRadiance += color * lamp * (lamps * uNight) * (1.0 - glass);
 // Next to lamps the rest looks darker.
 diffuseColor.rgb *= 1.0 - 0.6 * uNight;
 // Less of the sky reaches the foot of a wall.

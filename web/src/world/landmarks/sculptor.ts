@@ -1,14 +1,18 @@
 import type { Rgb } from '../build/meshWriter';
 import { MeshWriter } from '../build/meshWriter';
 import type { MeshData } from '../build/payload';
-import { Layer, LAYER_SIZE } from './layers';
+import { LAYER_SIZE, Layer, RIBS } from './layers';
 
 /**
  * Tools for models of famous buildings. A model has its front at z = 0, looking towards -Z, with +X on its right-hand side.
- * Everything goes into one mesh. detail: place on the tile, layer, 0.
+ * Everything goes into one mesh. detail: place on the tile, layer, kind of lamp.
  */
 
 export const WHITE: Rgb = 0xffffff;
+
+/** Lamps that light a building at night: orange ones, white ones, or white ones close to the wall that draw beams on it. */
+export const Lamp = { Sodium: 0, White: 1, Beams: 2 } as const;
+export type Lamp = (typeof Lamp)[keyof typeof Lamp];
 
 /** A block that cars hit and cameras stop at. */
 export interface Solid {
@@ -22,7 +26,9 @@ export interface Skin {
   readonly layer: Layer;
   readonly tint?: Rgb;
   /** Light of its own at night, 0 to 1. By default the floodlight at that height. */
-  readonly glow?: number;
+  readonly glow?: number | ((y: number) => number);
+  /** What kind of lamps give this light. By default those of the model. */
+  readonly lamp?: Lamp;
   /** The tile lies on its side: its length runs up. */
   readonly upright?: boolean;
   /** How often the tile repeats along and up. By default whole tiles of about their own size. */
@@ -67,6 +73,7 @@ export class Sculptor {
   readonly isFar: boolean;
   /** Floodlight at a height. */
   flood: (y: number) => number = () => 0;
+  lamp: Lamp = Lamp.Sodium;
   #x = 0;
   #z = 0;
   #cos = 1;
@@ -100,10 +107,11 @@ export class Sculptor {
 
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, skin: Skin): number {
     const c = this.#cos, s = this.#sin;
-    const glow = Math.round(255 * Math.min(1, Math.max(0, skin.glow ?? this.flood(y))));
+    const light = typeof skin.glow === 'function' ? skin.glow(y) : (skin.glow ?? this.flood(y));
+    const glow = Math.round(255 * Math.min(1, Math.max(0, light)));
     return this.#out.vertex(
       this.#x + x * c - z * s, y, this.#z + x * s + z * c, nx * c - nz * s, ny, nx * s + nz * c,
-      skin.tint ?? WHITE, [u, v, skin.layer, 0], glow,
+      skin.tint ?? WHITE, [u, v, skin.layer, skin.lamp ?? this.lamp], glow,
     );
   }
 
@@ -155,7 +163,7 @@ export class Sculptor {
       const height = Math.hypot(y1 - y0, r1 - r0);
       if (height < 1e-6) continue;
       const [ru, rv] = repeats(2 * Math.PI * Math.max(r0, r1), height, skin);
-      const isRib = skin.layer === Layer.Rib && ribs > 0;
+      const isRib = RIBS.has(skin.layer) && ribs > 0;
       const slope = (k: number): number => {
         // Smooth over neighbours of the same skin, sharp at every other edge.
         const [yb, rb] = steps[k - 1]!, [yt, rt] = steps[k]!;
@@ -201,9 +209,11 @@ export class Sculptor {
   }
 }
 
+const isRib = (step: Step | undefined): boolean => RIBS.has(step?.[2]?.layer ?? Layer.Plain);
+
 /** Height of a step within all steps that are ribs, 0 to 1. */
 function partOf(steps: readonly Step[], i: number): number {
-  const ribs = steps.flatMap(([y], k) => (steps[k]![2]?.layer === Layer.Rib || steps[k + 1]?.[2]?.layer === Layer.Rib ? [y] : []));
+  const ribs = steps.flatMap(([y], k) => (isRib(steps[k]) || isRib(steps[k + 1]) ? [y] : []));
   const low = Math.min(...ribs), high = Math.max(...ribs);
   return 0.01 + (0.98 * (steps[i]![0] - low)) / (high - low);
 }
