@@ -6,7 +6,7 @@ import { sidesOf } from './parts';
 /**
  * The great mosque: a gate and a sanctuary with towers on both sides, facing each other across a walled yard, and two small
  * mosques with ribbed domes in the middle of its sides. Outlines are those of the map, and heights too,
- * except for the small domes, which are as high as in photographs.
+ * except for the domes, which are as high as in photographs.
  */
 const GATE = { half: 15.7, height: 40, depth: 14.8 } as const;
 const MAIN = { half: 16.2, height: 40, depth: 12.4, x: -1.4, z: 96.6 } as const;
@@ -50,9 +50,7 @@ export function buildBibikhonim(to: Sculptor): void {
   to.shift(-MAIN.x);
 
   addHall(to, { x0: -16.1, x1: 10.5, z0: 109, z1: 133.6 }, 15);
-  addDome(to, {
-    x: -2.4, z: 120.2, radius: 9.7, from: 15, drum: 21, top: 30, ribs: 0, drumSkin: { layer: Layer.Drum, glow: 0.7, repeat: [12, 2] },
-  });
+  addGreatDome(to, -2.4, 120.2);
   for (const [x0, x1, inner] of [[-49.3, -35.6, 1], [32.8, 47.5, -1]] as const) {
     const hall = { x0, x1, z0: 55.8, z1: 70 };
     addHall(to, hall, 13);
@@ -63,6 +61,35 @@ export function buildBibikhonim(to: Sculptor): void {
     });
   }
   addWalls(to);
+}
+
+/** Outline of the great dome as in a photograph: height and radius as shares of the whole. Fuller than the other domes. */
+const GREAT_DOME = [
+  [0, 0.99], [0.12, 1.025], [0.28, 1.025], [0.45, 0.97], [0.6, 0.885], [0.72, 0.785], [0.82, 0.65], [0.91, 0.45], [0.97, 0.23], [1, 0],
+] as const;
+
+/**
+ * The great blue dome. Its tip is as high as the gate in front of it, so from the yard it hides, and from everywhere else it is
+ * what one sees first. Smooth, on a drum with one row of huge square letters and a blue crown of small vaults.
+ */
+function addGreatDome(to: Sculptor, x: number, z: number): void {
+  const r = 10.8, from = 15, foot = 24.2, top = 40;
+  const letters: Skin = { layer: Layer.GreatLetters, glow: 0.7, repeat: [7, 1] };
+  if (to.isFar) to.turned(x, z, [[from, r * 0.95], [foot, r * 0.95, letters]], 12);
+  else {
+    const vaults: Skin = { layer: Layer.Muqarnas, tint: 0x86a8dc, glow: 0.6, repeat: [44, 1] };
+    const steps: Step[] = [
+      [from, r * 0.97], [from + 0.9, r * 0.97, BORDER], [from + 0.9, r * 0.95], [20.8, r * 0.95, letters], [21.5, r * 0.95, BORDER],
+      [22.9, r * 0.95, { ...WRITING, glow: 0.6 }], [foot, r * 1.01, vaults],
+    ];
+    to.turned(x, z, steps, 40);
+  }
+  const tiles: Skin = { layer: Layer.DomeTiles, glow: 0.45 };
+  const outline = to.isFar ? GREAT_DOME.filter((_, i) => i % 2 === 0 || i === GREAT_DOME.length - 1) : GREAT_DOME;
+  to.turned(x, z, outline.map(([up, wide]): Step => [foot + up * (top - foot), wide * r, tiles]), to.isFar ? 16 : 40);
+  if (to.isFar) return;
+  const gold: Skin = { layer: Layer.Plain, tint: 0xd9a83a, glow: 0.4 };
+  to.turned(x, z, [[top - 0.15, 0.2], [top + 0.5, 0.45, gold], [top + 1, 0.16, gold], [top + 2.2, 0, gold]], 6);
 }
 
 /** A round tower of brick with glazed diamonds and a band of square letters, which ends where the old one broke off. */

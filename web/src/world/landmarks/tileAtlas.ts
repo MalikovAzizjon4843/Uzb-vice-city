@@ -15,6 +15,24 @@ const BUFF = hex(0xcda98a), MORTAR = hex(0xb99a7e);
 const NAVY = hex(0x1d2f7a), BLUE = hex(0x2b53a8), TURQUOISE = hex(0x27a3ad), PALE = hex(0xf0ead8), GOLD = hex(0xdba63c), GREEN = hex(0x3f8f62);
 const DOME = hex(0x1fb0bd), DOME_DARK = hex(0x127b8c), WOOD = hex(0x6b4428), DARK = hex(0x2a221c);
 
+/** Strokes of glazed bricks on plain ones, from the top down. */
+const GREAT_LETTERS = [
+  '................................................',
+  '..##......##..##.............##..##.....##......',
+  '..##......##..##..########...##..##.....##..##..',
+  '..##..##..##..##..##....##...##..##.....##..##..',
+  '..##..##..##..##..##.........##..##.....##......',
+  '..##......##..##..##..####...##..##..#####..##..',
+  '..##......##..##..##....##...##..##..##.##..##..',
+  '..##..######..##..##....##...##..##..##.##..##..',
+  '..##..##..##..##..########...##..##..#####..##..',
+  '..##..##..##..##........##...##..##.....##..##..',
+  '..##..######..############...##..#########..##..',
+  '..##......................................##....',
+  '..##########..##..##...###########..##....##....',
+  '................................................',
+] as const;
+
 const PIXEL = 1 / TILE;
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const fract = (v: number): number => v - Math.floor(v);
@@ -251,6 +269,18 @@ const PAINTS: Readonly<Record<Layer, Paint>> = {
       const up = u === 1 || u === 6, hook = (v === 7 && u >= 1 && u <= 4) || (v === 3 && u >= 6 && u <= 9) || (u === 4 && v >= 4 && v <= 7);
       return up && v >= 2 && v <= 8 ? NAVY : hook ? BLUE : null;
     }),
+  [Layer.GreatLetters]: (p, x, y) => {
+    const rows = GREAT_LETTERS.length, columns = GREAT_LETTERS[0].length;
+    const i = Math.floor(x * columns), j = Math.floor((1 - y) * rows);
+    const isInk = (a: number, b: number): boolean => GREAT_LETTERS[b]?.[(a + columns) % columns] === '#';
+    p.fill(BUFF);
+    p.shade(0.92 + 0.14 * grain(Math.floor(x * columns), Math.floor(y * rows * 2), columns));
+    // A thin turquoise line follows the lower right side of each stroke.
+    if (isInk(i, j)) p.over(NAVY, 1);
+    else if (isInk(i - 1, j) && fract(x * columns) < 0.45) p.over(TURQUOISE, 1);
+    else if (isInk(i, j - 1) && fract((1 - y) * rows) < 0.3) p.over(TURQUOISE, 1);
+    p.over(MORTAR, Math.min(fract(x * columns), 1 - fract(x * columns)) < 0.05 ? 0.35 : 0);
+  },
   [Layer.Lattice]: (p, x, y) => {
     p.fill(DARK);
     const dx = wrap(x * 4), dy = wrap(y * 6);

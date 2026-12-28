@@ -48,6 +48,8 @@ export const Layer = {
   FlowerRib: 31,
   /** Zigzag lines of glazed bricks that run up a wall. */
   Zigzag: 32,
+  /** Square letters as high as two men, around the drum of a great dome. Only strokes, like Writing. */
+  GreatLetters: 33,
 } as const;
 export type Layer = (typeof Layer)[keyof typeof Layer];
 
@@ -91,6 +93,7 @@ export const LAYER_SIZE: Readonly<Record<Layer, readonly [number, number]>> = {
   [Layer.PlainRib]: [2, 10],
   [Layer.FlowerRib]: [1.2, 9],
   [Layer.Zigzag]: [3.2, 3.2],
+  [Layer.GreatLetters]: [9.2, 4.9],
 };
 
 /** Metres from a screen to the wall behind it. */
