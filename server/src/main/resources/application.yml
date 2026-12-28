@@ -6,6 +6,14 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/game}
     username: ${DB_USER:game}
     password: ${DB_PASSWORD:game}
+  web:
+    resources:
+      # The built game, such as file:/app/web/. Without it only /api is served, and Vite serves the game.
+      static-locations: ${WEB_FILES:classpath:/static/}
+      # Names that never change ask the server each time; WebConfig lets the others stay.
+      cache:
+        cachecontrol:
+          no-cache: true
 
 management:
   endpoints:
@@ -14,5 +22,11 @@ management:
         include: health
 
 server:
+  # Where to listen. "127.0.0.1" keeps the server out of the local network.
+  address: ${SERVER_ADDRESS:0.0.0.0}
+  # The blocks of the map are binary files that shrink to about half.
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,text/javascript,application/javascript,application/json,application/octet-stream,image/svg+xml
   # Behind a proxy set it to "native", so that the server sees the player's address and https.
   forward-headers-strategy: ${FORWARD_HEADERS:none}
