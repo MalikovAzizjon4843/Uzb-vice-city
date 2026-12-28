@@ -8,7 +8,8 @@
     "test": "vitest run",
     "sandbox": "tsx src/sandbox.ts",
     "convert": "tsx src/convert.ts",
-    "routes": "tsx src/routes.ts"
+    "routes": "tsx src/routes.ts",
+    "share": "tsx src/share.ts"
   },
   "dependencies": {
     "@game/web": "*",
@@ -18,6 +19,7 @@
     "@types/node": "^24.19.5",
     "tsx": "^4.23.16",
     "typescript": "~6.0",
+    "uqr": "^0.1.3",
     "vitest": "^5.1.2"
   }
 }

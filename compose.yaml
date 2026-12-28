@@ -7,6 +7,10 @@ services:
       POSTGRES_PASSWORD: game
       POSTGRES_DB: game
     ports: ['127.0.0.1:5432:5432']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U game']
+      interval: 2s
+      retries: 30
     volumes: ['db:/var/lib/postgresql/data']
 volumes:
   db:
