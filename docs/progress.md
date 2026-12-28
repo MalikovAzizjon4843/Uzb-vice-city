@@ -386,7 +386,7 @@ Not checked yet:
 ## Stage 10, point 1: light
 
 Done: the level Ultra. Physical materials for the city, a photographed evening sky that lights the city, occlusion, haze from the
-colour of the sky, glow and colour grading (spec, section 5). `?time=` for comparing pictures. The benchmark is the way from the
+colour of the sky, glow and colour grading (spec, section 6). `?time=` for comparing pictures. The benchmark is the way from the
 start of the first city to the Palace of Conventions at sunset.
 
 Measured on 28 December 2026 on the owner's computer, RTX 4060 Ti, 1920x1080, 18:12, clear, with traffic.
