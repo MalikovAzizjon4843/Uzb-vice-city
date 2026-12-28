@@ -11,6 +11,7 @@
 | 6. Second city | done, see what is not checked |
 | 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | done and accepted, see what is not checked |
 | 8. Phones and play over the internet | built, waits for the test on a real phone |
+| 10. Realistic graphics | point 1, light, built and waits for the owner's answer; 2 surfaces, 3 trees and people, 4 motion not begun |
 
 ## Speed on the owner's computer
 
@@ -381,3 +382,41 @@ Not checked yet:
 
 - Signing up through the real tunnel.
 - A real phone, Safari and Firefox, FPS on a phone, a race between two phones.
+
+## Stage 10, point 1: light
+
+Done: the level Ultra. Physical materials for the city, a photographed evening sky that lights the city, occlusion, haze from the
+colour of the sky, glow and colour grading (spec, section 5). `?time=` for comparing pictures. The benchmark is the way from the
+start of the first city to the Palace of Conventions at sunset.
+
+Measured on 28 December 2026 on the owner's computer, RTX 4060 Ti, 1920x1080, 18:12, clear, with traffic.
+Milliseconds of the graphics card, medians at three places:
+
+| Part | ms |
+| --- | --- |
+| Scene with shadows and 4 samples | 2.4 to 4.8 (high: 2.6 to 3.1) |
+| Occlusion | 0.26 |
+| Haze | 0.05 to 0.08 |
+| Glow | 0.09 |
+| Colours and tone mapping | 0.04 |
+
+A bot drove the benchmark at 50 km/h, 16 s each time. With the screen's 164 Hz as the limit: 165 FPS, 1% low 161, at night 159. Without a
+limit: 311 to 316 FPS, 1% low 58 to 60, because single frames take up to 24 ms; high has such frames too (17 to 21 ms).
+At most 177 draw calls and 604 000 triangles. Ultra loads 1.86 MB more.
+
+Low, medium and high were compared with the state before: everything that does not move has the same pixels, and the speed
+is the same within the noise. Changing the level in the game leaves no buffers behind.
+
+Known gaps:
+
+- The reference video was not available, so the colours were chosen by eye.
+- The only photographed sky is that of a clear evening. By day, at night and in bad weather the sky is still painted.
+- Asphalt, slabs and walls have the old painted textures, trees and people the old simple shapes. They are points 2 and 3, and
+  the new light makes them more visible.
+- Leaves let no light through, and in the low sun they are too yellow.
+- Reflections show the sky and a made-up street, not the real buildings.
+
+Not checked yet:
+
+- The cost of the physical materials and of the larger shadow map by themselves: the differences were smaller than the noise.
+- Ultra in the second city, in a race with ten cars, in a storm, fog and dust, and on another graphics card.

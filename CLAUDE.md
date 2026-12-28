@@ -14,6 +14,8 @@ each other. Code, comments and commits are in English; text the player sees is i
 - The database is `docker compose up -d`, or a local PostgreSQL with a user and a database `game`, password `game`. Maven comes
   with the repository: `node server/maven.mjs <goals>` runs its wrapper on every system.
 - `npm run sandbox`: regenerate the test city after changing the block format or its generator.
+- `npm run sky -- file.hdr name`: make a sky for the Ultra level from a panorama. Needs ffmpeg.
+- `?time=18.2` keeps one hour of the day and `?weather=clear` one weather, for comparing pictures.
 
 ## Git
 
@@ -27,7 +29,7 @@ each other. Code, comments and commits are in English; text the player sees is i
 | Folder | Owner |
 | --- | --- |
 | `tools/`, `web/public/cities/` | converter |
-| `web/src/world` | world streaming and rendering |
+| `web/src/world`, `web/src/picture`, `web/public/skies` | world streaming and rendering |
 | `web/src/vehicle`, `web/src/camera` | driving, input, camera |
 | `web/src/hud` | HUD and minimap |
 | `server/`, `api/`, `web/src/account`, `web/src/ui` | backend and menu |
@@ -41,11 +43,13 @@ changes, and is announced to the coordinator. `web/src/{world,vehicle,camera}/in
 
 - No real city id or name in code. Use `cityId` or `CityConfig`. (`tools/test/repoRules.test.ts`)
 - The game's name and logo only in `web/src/config/brand.ts`. (same test)
-- First load at most 10 MB. (`web/scripts/check-size.mjs`, part of the build)
+- First load at most 10 MB. What only the Ultra level loads: at most 30 MB more, and only when Ultra is chosen.
+  (`web/scripts/check-size.mjs`, part of the build)
 
 ## Rules that nothing enforces
 
-- At most 300 draw calls and 1 million triangles per frame. The debug panel turns red above that.
+- Low, medium and high: at most 300 draw calls and 1 million triangles per frame. Ultra: at most 600 and 2.5 million, and a
+  1% low of at least 60 FPS on the owner's RTX 4060 Ti. The debug panel turns red above the limits of the level in use.
 - FPS counts only when measured on the owner's computer. In the cloud the GPU line says SwiftShader:
   never report that number as a result.
 - Do not call something done if it was not checked. Say what was not checked.
