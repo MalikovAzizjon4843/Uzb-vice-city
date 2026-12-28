@@ -5,6 +5,7 @@ import type { Hull } from './hull';
 import type { Patch, PatchKind } from './look';
 import type { Finish, Point } from './parts';
 import { CHROME, PAINT, PLASTIC, Part, Skin } from './parts';
+import { GLYPHS, PLATE, PLAYER_PLATE, SIGNS, SIGN_WIDTH } from './plate';
 
 const FINISH: Readonly<Record<PatchKind, Finish>> = {
   housing: { color: 0x101114, rough: 0.1, metal: 0 },
@@ -86,19 +87,7 @@ function disc(skin: Skin, hull: Hull, { end, q, y }: Patch, side: number, lift: 
   }
 }
 
-/** Strokes of the characters on the plates, in a box of 1 x 2. */
-const GLYPHS: Readonly<Record<string, readonly (readonly [number, number, number, number])[]>> = {
-  0: [[0, 0, 1, 0], [1, 0, 1, 2], [1, 2, 0, 2], [0, 2, 0, 0]],
-  1: [[0.6, 0, 0.6, 2], [0.2, 1.6, 0.6, 2]],
-  7: [[0, 2, 1, 2], [1, 2, 0.4, 0]],
-  A: [[0, 0, 0.5, 2], [0.5, 2, 1, 0], [0.2, 0.7, 0.8, 0.7]],
-  U: [[0, 2, 0, 0], [0, 0, 1, 0], [1, 0, 1, 2]],
-  Z: [[0, 2, 1, 2], [1, 2, 0, 0], [0, 0, 1, 0]],
-};
-const NUMBER = '01A077UZ';
-const PLATE = { width: 0.5, height: 0.115 };
-
-/** A number that nobody can have: no place gives out this order of digits and letters. */
+/** Both plates. Traffic gets its numbers from the shader, see plateAtlas.ts. */
 export function plateParts(hull: Hull, detail: Detail): BufferGeometry[] {
   if (detail.level === 0) return [];
   const parts: BufferGeometry[] = [];
@@ -121,16 +110,16 @@ export function plateParts(hull: Hull, detail: Detail): BufferGeometry[] {
       parts.push(...skin.finish(finish, 0.5));
     };
     sheetOf(width / 2 + 0.012, height / 2 + 0.012, 0, { ...PLASTIC, layer: 1 });
-    sheetOf(width / 2, height / 2, 0.004, { color: 0xe9eae6, rough: 0.45, metal: 0, layer: 2 });
+    sheetOf(width / 2, height / 2, 0.004, { color: 0xe9eae6, rough: 0.45, metal: 0, part: Part.Plate, layer: 2 });
     if (detail.level < 2) continue;
     const ink = new Skin();
-    const step = (width - 0.05) / NUMBER.length;
-    [...NUMBER].forEach((sign, k) => {
-      const left = -width / 2 + 0.036 + k * step;
+    const step = SIGNS.cell, half = SIGNS.height / 2, thick = SIGNS.stroke / 2;
+    [...PLAYER_PLATE].forEach((sign, k) => {
+      const left = -width / 2 + SIGNS.first + (k + (1 - SIGN_WIDTH) / 2) * step;
       for (const [ax, ay, bx, by] of GLYPHS[sign] ?? []) {
-        const [x0, y0, x1, y1] = [ax * step * 0.62, ay * 0.034, bx * step * 0.62, by * 0.034];
-        const n = Math.hypot(x1 - x0, y1 - y0), dx = ((x1 - x0) / n) * 0.0045, dy = ((y1 - y0) / n) * 0.0045;
-        const at = (px: number, py: number): Point => [(left + px) * out, y - 0.034 + py, base + out * 0.0065];
+        const [x0, y0, x1, y1] = [ax * step * SIGN_WIDTH, ay * half, bx * step * SIGN_WIDTH, by * half];
+        const n = Math.hypot(x1 - x0, y1 - y0), dx = ((x1 - x0) / n) * thick, dy = ((y1 - y0) / n) * thick;
+        const at = (px: number, py: number): Point => [(left + px) * out, y - half + py, base + out * 0.0065];
         ink.quad(at(x0 - dx + dy, y0 - dy - dx), at(x1 + dx + dy, y1 + dy - dx), at(x1 + dx - dy, y1 + dy + dx), at(x0 - dx - dy, y0 - dy + dx));
       }
     });

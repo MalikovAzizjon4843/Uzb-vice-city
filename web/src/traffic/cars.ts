@@ -8,6 +8,7 @@ import { pickWeighted } from './random';
 import type { Edge, GraphNode, Lane, Movement, Piece } from './roadGraph';
 import { armsWithTraffic, lanesOf, movesOf } from './roadGraph';
 import { lightAt, mayGo } from './signals';
+import { plateOf } from '../vehicle/model/plate';
 
 /** Cars that follow lanes, keep their distance and give way. No three.js and no physics here. */
 
@@ -78,6 +79,8 @@ export interface Car extends TrafficCar {
   speed: number;
   readonly type: number;
   readonly color: number;
+  /** Number plate as in vehicle/model/plate.ts. */
+  readonly plate: number;
   /** 0.8 careful, 1.1 hurried. */
   readonly temper: number;
   readonly before: Pose;
@@ -115,7 +118,12 @@ export class CarSim {
   readonly #approaching = new Map<GraphNode, Car[]>();
   readonly #point: PathPoint = { x: 0, z: 0, dx: 0, dz: 0 };
 
-  constructor(random: Random, emit: (event: TrafficEvent) => void) {
+  readonly #seed: number;
+  #spawned = 0;
+
+  /** `seed` decides the number plates. */
+  constructor(random: Random, emit: (event: TrafficEvent) => void, seed = 0) {
+    this.#seed = seed;
     this.#random = random;
     this.#emit = emit;
   }
@@ -134,6 +142,7 @@ export class CarSim {
       x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), // Slow enough to stop at the end of the lane.
       speed: moving ? Math.min(lane.speed * temper * 0.7, Math.sqrt(4 * Math.max(0, lane.path.length - s - 6))) : 0,
       type, color: CAR_COLORS[pickWeighted(CAR_COLORS.map((c) => c[1]), random)]![0], temper,
+      plate: plateOf(this.#seed, this.#spawned++),
       before: pose(), now: pose(),
       mode: 'driving', route: [lane], s, odometer: 0, shift: { x: 0, z: 0, turn: 0, left: 0, total: 1 }, holds: [],
       braking: false, signal: 0, reason: 'none', stuck: 0, waited: 0, honkIn: 2 + random() * 3, looseFor: 0, restFor: 0,

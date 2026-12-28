@@ -256,6 +256,8 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   time and the smallest node id of the junction, so every player can compute the same one.
 - A traffic car is kinematic until something is about to hit it. Then it becomes a dynamic body, and when it has
   come to rest upright it drives back to its lane.
+- Number plates begin with 00, which is no region's code, so none belongs to a real car (`vehicle/model/plate.ts`). A traffic
+  car gets its number from the seed of the traffic and its turn, and the shader writes it.
 - Traffic draws two models per type of car, fine up to 42 m (times `quality.propDistance`). The simple one throws the
   shadow of both, and cars out of sight are only in the shadow pass.
 - Pedestrians have no colliders. They react to the player's position and speed, and cars brake for them.

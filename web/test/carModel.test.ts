@@ -5,9 +5,11 @@ import { CAR_TYPES } from '../src/traffic/carTypes';
 import { CARS } from '../src/vehicle/cars';
 import { buildCar } from '../src/vehicle/model/buildCar';
 import { FAR, FINE, NEAR } from '../src/vehicle/model/detail';
+import { Hull } from '../src/vehicle/model/hull';
 import { lookOf } from '../src/vehicle/model/looks';
 import { Part, triangles } from '../src/vehicle/model/parts';
-import { wheelGeometry } from '../src/vehicle/model/wheels';
+import { GLYPHS, PLATES, PLAYER_PLATE, plateOf, plateText } from '../src/vehicle/model/plate';
+import { archTrack, wheelGeometry } from '../src/vehicle/model/wheels';
 
 it.each(CARS.map((car) => [car.id, car] as const))('keeps %s within its triangles and its size', (_, car) => {
   const look = lookOf(car);
@@ -38,4 +40,26 @@ it.each(CAR_TYPES.map((_, i) => [i]))('keeps traffic car %i within its triangles
     expect(min.y).toBeCloseTo(0, 1);
     expect(max.y).toBeLessThan(CAR_TYPES[i]!.height + 0.12);
   }
+});
+
+it.each([...CARS.map((car) => [car.id, lookOf(car)] as const), ...CAR_LOOKS.map((look, i) => [`traffic ${i}`, look] as const)])(
+  'keeps the front tyres of %s inside their arches', (_, look) => {
+    const track = Math.min(look.wheel.halfTrack + 0.025, archTrack(look));
+    const { halfTrack, halfWheelbase, radius, width } = look.wheel;
+    const hull = new Hull(look);
+    expect(track + width / 2).toBeLessThan(hull.side(halfWheelbase, 2 * radius + look.arch.gap)[0]);
+    // Still about where the physics has them.
+    expect(Math.abs(track - halfTrack)).toBeLessThan(0.16);
+  },
+);
+
+it('gives every car a number of its own that no real car can have', () => {
+  const texts = new Set(Array.from({ length: 5000 }, (_, n) => plateText(plateOf(4_000_000_000, n))));
+  expect(texts.size).toBe(5000);
+  for (const text of [...texts, PLAYER_PLATE]) {
+    expect(text).toMatch(/^00[A-Z]\d{3}[A-Z]{2}$/);
+    for (const sign of text) expect(GLYPHS[sign], sign).toBeDefined();
+  }
+  expect(plateText(PLATES - 1)).toBe('00Z999ZZ');
+  expect(plateText(0)).toBe('00A000AA');
 });

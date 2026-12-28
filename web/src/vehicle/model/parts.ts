@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** What the shader does with a piece of a car. The lamps have a brightness each. */
-export const Part = { Plain: 0, Paint: 1, Head: 2, Tail: 3, Brake: 4, Reverse: 5, Left: 6, Right: 7, Wheel: 8 } as const;
+export const Part = { Plain: 0, Paint: 1, Head: 2, Tail: 3, Brake: 4, Reverse: 5, Left: 6, Right: 7, Wheel: 8, Plate: 9 } as const;
 export type Part = (typeof Part)[keyof typeof Part];
 
 /** Added to the number of the part for each layer above the skin. */

@@ -1,6 +1,7 @@
 import type { CubeTexture, Texture } from 'three';
 import { Color, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, ShaderChunk } from 'three';
 import { Part } from './parts';
+import { PLATE_INK, createPlateAtlas } from './plateAtlas';
 
 /** Mirror image of the surroundings for shiny skin, see world/reflections.ts. */
 export type Reflections = Texture | CubeTexture;
@@ -34,6 +35,7 @@ export interface CarMaterialOptions {
   /**
    * Many cars in one mesh. Paint comes from the colour of the instance. The attribute `state` holds brake, left, right and
    * the turn of the wheels, `uNight` whether lights are on. Wheels need the attribute `hub`: height and place of the axle.
+   * On plates `hub` is the place on the plate, 0..1, and `plate` is the number of the car (plate.ts).
    */
   readonly fleet?: boolean;
 }
@@ -50,13 +52,15 @@ export function createCarMaterial({ reflections, lacquer = false, fleet = false 
   const paint = new Color();
   const lamps = Object.keys(Part).map(() => 0);
   const night = { value: 0 };
+  const plates = fleet ? createPlateAtlas() : null;
   // The body is a thin skin with an open bottom, so both of its sides stop the light.
   const base = { vertexColors: true, roughness: 1, metalness: 1, shadowSide: DoubleSide };
   const material = lacquer ? new MeshPhysicalMaterial({ ...base, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.15 }) : new MeshStandardMaterial(base);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uReflections: { value: reflections }, uPaint: { value: paint }, uLamps: { value: lamps }, uNight: night });
+    if (plates) shader.uniforms['uPlateAtlas'] = { value: plates };
     const inputs = fleet
-      ? 'attribute vec4 state;\nattribute vec2 hub;\nuniform float uNight;'
+      ? 'attribute vec4 state;\nattribute vec2 hub;\nattribute float plate;\nflat varying float vPlate;\nvarying vec2 vPlateAt;\nuniform float uNight;'
       : `uniform vec3 uPaint;\nuniform float uLamps[ ${lamps.length} ];`;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec3 finish;\nvarying vec4 vFinish;\n${inputs}`)
@@ -76,10 +80,11 @@ export function createCarMaterial({ reflections, lacquer = false, fleet = false 
     if (fleet) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${WHEEL_TURN}\nif ( isWheel ) objectNormal.yz = turn * objectNormal.yz;`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nif ( isWheel ) transformed.yz = hub + turn * ( transformed.yz - hub );');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nif ( isWheel ) transformed.yz = hub + turn * ( transformed.yz - hub );\nvPlateAt = hub;\nvPlate = finish.z > 8.5 ? plate : -1.0;');
     }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vFinish;')
+      .replace('#include <common>', `#include <common>\nvarying vec4 vFinish;${fleet ? `\nflat varying float vPlate;\nvarying vec2 vPlateAt;\n${PLATE_INK}` : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${fleet ? '\nfloat ink = plateInk( vPlateAt, max( vPlate, 0.0 ) );\nif ( vPlate > -0.5 ) diffuseColor.rgb *= 1.0 - 0.97 * ink;' : ''}`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${REFLECTION}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
@@ -87,6 +92,7 @@ export function createCarMaterial({ reflections, lacquer = false, fleet = false 
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>${lacquer ? '\nmaterial.clearcoat *= vFinish.w;' : ''}`)
       .replace('#include <lights_fragment_maps>', `${ShaderChunk.lights_fragment_maps}\n${REFLECT}`);
   };
+  if (plates) material.addEventListener('dispose', () => plates.dispose());
   material.customProgramCacheKey = () => `car ${lacquer} ${fleet}`;
   return { material, paint, lamps, night };
 }
@@ -102,7 +108,7 @@ if ( finish.z > 1.5 && finish.z < 7.5 ) {
     : finish.z < 6.5 ? state.y * 2.6 : state.z * 2.6;
 }`;
 const WHEEL_TURN = /* glsl */ `
-bool isWheel = finish.z > 7.5;
+bool isWheel = finish.z > 7.5 && finish.z < 8.5;
 mat2 turn = mat2( cos( state.w ), -sin( state.w ), sin( state.w ), cos( state.w ) );`;
 
 /** Clear windows: tinted, with the sky on them. */

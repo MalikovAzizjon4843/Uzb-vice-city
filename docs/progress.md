@@ -279,7 +279,8 @@ levels of detail, with turning wheels. How cars drive, their speed and their pri
 Known gaps:
 
 - Cars mirror the sky and a plain street, not the buildings around them. Street lamps do not light them.
-- The front wheels of traffic cars do not steer, and one plate number is on all cars.
+- The front wheels of traffic cars do not steer.
+- The plates of other racers are blank. Traffic plates have numbers up to 42 m, where the fine model ends.
 - The jolt on a kerb is only seen and heard. It does not slow or turn the car.
 - Other racers do not see the colour a player chose: in a race every place has its own.
 

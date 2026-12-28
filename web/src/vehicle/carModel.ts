@@ -8,7 +8,7 @@ import { createCarMaterial, createGlassMaterial } from './model/carMaterial';
 import { FINE, NEAR } from './model/detail';
 import { lookOf } from './model/looks';
 import { Part } from './model/parts';
-import { wheelGeometry } from './model/wheels';
+import { archTrack, wheelGeometry } from './model/wheels';
 
 /** What the model shows in one frame. Wheels are in the order of CarPhysics.wheels. */
 export interface CarPose {
@@ -63,6 +63,8 @@ export function createCarModel(car: Car, { paint, reflections, own = true }: Car
   const glassMaterial = glass && createGlassMaterial(reflections);
   if (glass && glassMaterial) body.add(new Mesh(glass, glassMaterial));
 
+  // The front wheels stay inside their arches. The rear ones stand out a little, so that they show from behind.
+  const frontTrack = Math.min(look.wheel.halfTrack + STANCE, archTrack(look));
   const wheelShape = wheelGeometry(look.wheel, detail);
   const wheels = new InstancedMesh(wheelShape, skin.material, 4);
   wheels.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -101,7 +103,7 @@ export function createCarModel(car: Car, { paint, reflections, own = true }: Car
         const isLeft = w.x < 0;
         rotation.setFromAxisAngle(Y, (i < 2 ? -pose.steerAngle : 0) + (isLeft ? Math.PI : 0));
         rotation.multiply(spin.setFromAxisAngle(X, isLeft ? w.spin : -w.spin));
-        wheels.setMatrixAt(i, matrix.compose(position.set(w.x + (isLeft ? -STANCE : STANCE), w.y, w.z), rotation, ONE));
+        wheels.setMatrixAt(i, matrix.compose(position.set((isLeft ? -1 : 1) * (i < 2 ? frontTrack : Math.abs(w.x) + STANCE), w.y, w.z), rotation, ONE));
       });
       wheels.instanceMatrix.needsUpdate = true;
       const { lamps } = skin;
@@ -127,7 +129,7 @@ export function createCarModel(car: Car, { paint, reflections, own = true }: Car
   };
 }
 
-/** The wheels are drawn this much farther out than the physics has them, so that they show from behind. Metres. */
+/** The rear wheels are drawn this much farther out than the physics has them, so that they show from behind. Metres. */
 const STANCE = 0.025;
 const ONE = new Vector3(1, 1, 1);
 const X = new Vector3(1, 0, 0);

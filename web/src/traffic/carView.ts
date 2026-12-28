@@ -29,14 +29,17 @@ export interface CarFrame {
   readonly detail: number;
 }
 
-/** Copies of one model with the attribute `state`: brake, left and right indicator, turn of the wheels. */
+/** Copies of one model with the attribute `state`: brake, left and right indicator, turn of the wheels. `plate` is the number. */
 class Fleet {
   readonly mesh: InstancedMesh;
   readonly #state: InstancedBufferAttribute;
+  readonly #plate: InstancedBufferAttribute;
 
   constructor(geometry: BufferGeometry, material: MeshStandardMaterial, capacity: number) {
     this.#state = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
     geometry.setAttribute('state', this.#state);
+    this.#plate = new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage);
+    geometry.setAttribute('plate', this.#plate);
     this.mesh = new InstancedMesh(geometry, material, capacity);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.setColorAt(0, new Color());
@@ -50,12 +53,14 @@ class Fleet {
     this.mesh.setMatrixAt(i, p.matrix);
     this.mesh.setColorAt(i, p.color);
     this.#state.setXYZW(i, p.brake, p.left, p.right, p.roll);
+    this.#plate.setX(i, p.plate);
   }
 
   upload(): void {
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor!.needsUpdate = true;
     this.#state.needsUpdate = true;
+    this.#plate.needsUpdate = true;
   }
 
   dispose(): void {
@@ -76,6 +81,7 @@ interface Placed {
   left: number;
   right: number;
   roll: number;
+  plate: number;
 }
 
 /**
@@ -114,7 +120,7 @@ export class CarView {
     });
     for (const { mesh } of [...this.#near, ...this.#far]) scene.add(mesh);
     this.#placed = Array.from({ length: capacity }, () => ({
-      matrix: new Matrix4(), color: new Color(), type: 0, seen: false, near: false, brake: 0, left: 0, right: 0, roll: 0,
+      matrix: new Matrix4(), color: new Color(), type: 0, seen: false, near: false, brake: 0, left: 0, right: 0, roll: 0, plate: 0,
     }));
     this.#contacts = new ContactShadows(scene, capacity);
     this.#beams = createBeams(capacity);
@@ -136,6 +142,7 @@ export class CarView {
       p.matrix.compose(this.#position, this.#turn, ONE);
       p.color.set(car.color);
       p.type = car.type;
+      p.plate = car.plate;
       p.near = this.#position.distanceTo(eye) < NEAR_RANGE * detail;
       this.#sphere.center.copy(this.#position).y += 0.8;
       p.seen = frustum.intersectsSphere(this.#sphere);

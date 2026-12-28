@@ -2,7 +2,8 @@ import type { BufferGeometry } from 'three';
 import { CylinderGeometry, LatheGeometry, Vector2 } from 'three';
 import { steps } from './curve';
 import type { Detail } from './detail';
-import type { WheelLook } from './look';
+import { Hull } from './hull';
+import type { CarLook, WheelLook } from './look';
 import type { Finish, Point } from './parts';
 import { ALLOY, DARK_ALLOY, GAP, PLASTIC, RUBBER, Skin, join, part } from './parts';
 
@@ -18,6 +19,18 @@ const PATTERNS: Readonly<Record<WheelLook['pattern'], { readonly count: number; 
   mesh: { count: 10, arms: [{ inner: [0.3, 0.7], outer: [0.08, 0.24] }, { inner: [0.3, 0.7], outer: [0.76, 0.92] }] },
   blade: { count: 7, arms: [{ inner: [0.2, 0.75], outer: [0.62, 0.98] }] },
 };
+
+/** The tyre stays this far behind the edge of its arch, metres. */
+const BEHIND_ARCH = 0.012;
+
+/** Distance from the middle of the car to a front wheel whose tyre ends just inside its arch. */
+export function archTrack(look: CarLook): number {
+  const hull = new Hull(look);
+  const { radius, y, axles } = hull.arch();
+  // The skin leans in towards the bonnet, so the upper part of the arch decides.
+  const edges = steps(Math.PI * 0.2, Math.PI * 0.8, 12).map((a) => hull.side(axles[0] + Math.cos(a) * radius, y + Math.sin(a) * radius)[0]);
+  return Math.min(...edges) - BEHIND_ARCH - look.wheel.width / 2;
+}
 
 /** One wheel with its middle at the origin. The side with the rim looks to +X. */
 export function wheelGeometry(look: WheelLook, detail: Detail): BufferGeometry {

@@ -32,7 +32,8 @@ const LIGHTS_DARKNESS = 0.35;
 const LIGHTS_VISIBILITY = 600;
 
 export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
-  const random = createRandom((Math.random() * 2 ** 32) >>> 0);
+  const seed = (Math.random() * 2 ** 32) >>> 0;
+  const random = createRandom(seed);
   const most = window.matchMedia('(pointer: coarse)').matches ? TOUCH : FULL;
   // The number that may be there now follows the level of quality.
   const limits: Limits = {
@@ -50,7 +51,7 @@ export const createTraffic: CreateTraffic = (ctx, { world, target }) => {
 
   const graph = new RoadGraph();
   const pavements = new Pavements();
-  const cars = new CarSim(random, emit);
+  const cars = new CarSim(random, emit, seed);
   const walkers = new WalkerSim(random, pavements, emit);
   const bodies = new CarBodies(ctx.rapier, ctx.physics, cars, emit);
   const population = new Population(graph, cars, walkers, pavements, limits, random);
