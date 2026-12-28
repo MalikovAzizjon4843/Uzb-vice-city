@@ -12,6 +12,26 @@
 | 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | done and accepted, see what is not checked |
 | 8. Phones and play over the internet | built, waits for the test on a real phone |
 
+## Speed on the owner's computer
+
+Measured on 28 December 2026: Windows 11, RTX 4060 Ti, Chrome in full screen at 1920x1024 with one device pixel per pixel and a
+164 Hz screen, which is the upper limit of these numbers. A bot drove the longest race circuit of each city for a minute with
+traffic and pedestrians, by day in clear weather. Draw calls and triangles are the highest seen.
+
+| City | Level | FPS | 1% low | Draw calls | Triangles |
+| --- | --- | --- | --- | --- | --- |
+| tashkent | low | 165 | 140 | 126 | 255 000 |
+| tashkent | medium | 164 | 116 | 160 | 349 000 |
+| tashkent | high | 164 | 119 | 163 | 407 000 |
+| tashkent | auto, on high after 8 s | 164 | 89 | 161 | 362 000 |
+| samarkand | low | 165 | 150 | 165 | 319 000 |
+| samarkand | medium | 163 | 84 | 179 | 364 000 |
+| samarkand | high | 165 | 134 | 180 | 408 000 |
+| samarkand | auto, on high after 8 s | 165 | 158 | 179 | 419 000 |
+
+Single frames took up to 36 ms, once 103 ms. The 1% low does not follow the level, so it probably comes
+from these single frames and not from the load of the graphics card. Not measured: night, rain, a race with ten cars, and screens with more device pixels.
+
 ## Stage 0
 
 Done: contracts and block codec, city configs, game loop with fixed step, physics world with ground and
@@ -19,7 +39,6 @@ border walls, debug panel, test city `sandbox`, server that starts and migrates,
 
 Not checked yet:
 
-- FPS on the owner's computer. The scene is nearly empty, so it would say nothing yet.
 - Phones, Safari and Firefox.
 
 ## Stage 1A: converter
@@ -52,7 +71,7 @@ Lochin was driven along the real streets.
 
 Not checked yet:
 
-- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+- On a real phone, in Safari and Firefox.
 
 ## Stage 1B: world
 
@@ -68,7 +87,7 @@ All 16 blocks can be loaded at once.
 
 Not checked yet:
 
-- FPS on the owner's computer, phones, Safari and Firefox.
+- Phones, Safari and Firefox.
 
 ## Stage 1D: HUD and minimap
 
@@ -82,7 +101,7 @@ phone-sized screens.
 
 Not checked yet:
 
-- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+- On a real phone, in Safari and Firefox.
 
 ## Stage 2B: weather and sound
 
@@ -103,7 +122,7 @@ Not checked yet:
 
 - By ear. The balance and character of the sounds were only measured.
 - A scream in the running game: none happened during the check.
-- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+- On a real phone, in Safari and Firefox.
 
 ## Stage 2: traffic, signals and pedestrians
 
@@ -115,7 +134,7 @@ sandbox by day and night: 60 to 71 draw calls, about 230 000 triangles.
 
 Not checked yet:
 
-- FPS on the owner's computer, phones, Safari and Firefox.
+- Phones, Safari and Firefox.
 - On real blocks only three junctions were looked at, by day and night. The simulation runs on the whole city.
 
 ## Stage 3: taxi
@@ -128,7 +147,7 @@ sandbox and in the real city, at 1280x720; the panel also with emulated touch at
 Not checked yet:
 
 - By a person: whether fares, times and stars feel fair.
-- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+- On a real phone, in Safari and Firefox.
 - Offers and rides make no sound of their own.
 
 ## Stage 4: accounts, garage and wallet
@@ -169,7 +188,7 @@ Not checked yet:
 - Over a real network with delay and loss: all checks were on one machine.
 - With ten people: the most was two, the rest were bots.
 - By a person: whether bots, gates and prizes feel fair.
-- On a real phone, in Safari and Firefox, and FPS on the owner's computer.
+- On a real phone, in Safari and Firefox.
 - The server has not been deployed, so people can meet only in one local network or on one computer.
 
 ## Stage 6: second city
@@ -195,7 +214,7 @@ Known gaps:
 Not checked yet:
 
 - The race circuits by driving them. Tests check that they are clear of buildings and have a straight grid.
-- FPS on the owner's computer, a real phone, Safari and Firefox.
+- A real phone, Safari and Firefox.
 
 ## Stage 7A: light and shadow
 
@@ -212,7 +231,6 @@ Known gaps:
 
 Not checked yet:
 
-- FPS on the owner's computer. Shadows cost more than before: two maps instead of one, nine texture reads instead of five.
 - A real phone, Safari and Firefox.
 - A race with ten cars and the taxi's stop ring under the new light. Before this a race took at most 191 draw calls.
 
@@ -234,7 +252,6 @@ Known gaps:
 
 Not checked yet:
 
-- FPS on the owner's computer. The wall shader does more than before.
 - A real phone, Safari and Firefox.
 
 ## After stage 7B: road markings and tall glass buildings
@@ -267,7 +284,6 @@ Known gaps:
 
 Not checked yet:
 
-- FPS on the owner's computer, on any level, and how "auto" chooses there.
 - A real phone, Safari and Firefox.
 
 ## Stage 7D: cars
@@ -288,7 +304,7 @@ Known gaps:
 
 Not checked yet:
 
-- FPS on the owner's computer, a real phone, Safari and Firefox.
+- A real phone, Safari and Firefox.
 - The sound of a kerb by ear.
 
 ## Stage 7E: landmarks
@@ -336,7 +352,7 @@ Known gaps:
 
 Not checked yet:
 
-- FPS on the owner's computer, a real phone, Safari and Firefox.
+- A real phone, Safari and Firefox.
 
 ## Stage 8: phones and the internet
 
@@ -350,6 +366,12 @@ Checked: Chromium with emulated touch at 844x390, 740x304, 568x320 and 360x740: 
 of our own: gas and wheel with two fingers, pause and sound in the background and after it, sign-up with a secure cookie, the
 race lobby over `wss`. The production containers start healthy, the server used 166 MB when idle.
 
+Checked on the owner's Windows with `npm run share` and two Chrome windows driven by a bot. Through the real Cloudflare tunnel: the
+host of a room was cut off for 90 s and was back in it 2 s after the connection, and both drove a whole race with two bots to
+the results, one of them with a break of 10 s. After a break that the browser does not notice, the car is put back to
+where the server last saw it. On the local address: sign-up, reload, a whole taxi ride and its money in the wallet. The accounts
+were still there after the database had been killed.
+
 Known gaps:
 
 - The login limit counts every IPv6 address by itself, though one home has very many of them.
@@ -357,6 +379,5 @@ Known gaps:
 
 Not checked yet:
 
-- The real Cloudflare tunnel, and `npm run share` on Windows from the build on. Its checks, Maven and the server's tests run on
-  Windows in CI.
+- Signing up through the real tunnel.
 - A real phone, Safari and Firefox, FPS on a phone, a race between two phones.
