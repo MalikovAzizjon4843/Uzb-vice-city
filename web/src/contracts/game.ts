@@ -33,6 +33,11 @@ export interface GameSystem {
   postPhysics?(): void;
   /** `alpha` in [0, 1) is how far the frame is between the last two simulation steps. */
   update?(frameDt: number, alpha: number): void;
+  /**
+   * The game stops or goes on. Neither steps nor frames come in between, so only systems with something that runs
+   * by itself, such as sound, need this.
+   */
+  setPaused?(paused: boolean): void;
   /** Frees GPU resources, colliders, workers and listeners. */
   dispose(): void;
 }

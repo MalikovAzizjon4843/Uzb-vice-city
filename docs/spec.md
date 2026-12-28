@@ -139,6 +139,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 
 - Simulation code uses `dt` from `fixedUpdate`, never the frame time.
 - After a stall longer than 5 steps the game drops the lost time.
+- `Game.setPaused` stops the loop and tells the systems (`GameSystem.setPaused`): sound stops, pedals are let go.
 - Bodies move only in steps. `VehicleState` holds the pose interpolated with `alpha`; camera, HUD and
   world read that, not the body.
 - `dispose()` must free geometries, materials, textures, colliders, workers and listeners.
@@ -165,6 +166,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   ratio, shadow maps, share of trees, cars and people. Whoever draws something reads it every frame or step. Only
   `core/quality.ts` writes it, from the menu or, on "auto", from the frame time: down within about 5 s when a picture
   takes longer than 22 ms, up after 9 s of smooth ones. A level that was too slow is not tried again for a minute, then two.
+  "Auto" starts where it ended last time, but on phones always at "low": a phone that was cool yesterday may be warm now.
 - World loads blocks within 900 m of the focus and frees them beyond 1100 m. Fog ends at `weather.visibility`,
   900 m at most, so nothing appears in the open. Cells of 256 m within 260 m of the focus show detailed buildings, the rest simple ones.
 - After `loadAround` that place stays loaded for 5 s even if the focus is elsewhere, so load first and then
@@ -234,7 +236,13 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   all put the car back on `nearestRoad`, moved along it to a place where it touches nothing, or at its last
   start when there is none.
 - Camera modes are `chase`, `hood` and `orbit`. Chase and orbit stop at colliders of the `Building` group.
-- Touch controls take the bottom corners and the camera button the top right one, on touch screens only.
+- Touch controls take the bottom corners and the camera button the top right one, on touch screens only. The wheel can be
+  grabbed a little outside of its picture. A phone on its side has all pedals in one row, because browser bars leave it
+  only about 300 px of height.
+- `web/src/ui/pause.ts` decides about pauses. The game stops while its page is hidden. A phone then waits for a tap, whose
+  gesture also lets iPhones play sound again; a computer goes on by itself. An online race never waits, it runs on the server.
+- `ui/TurnHint.vue` asks a phone held upright to be turned. It can be refused and then stays away until the page is
+  opened again. The game works both ways.
 - Minimap and traffic read roads from `world.loadedBlocks`, which also has the block's points.
 - `web/src/contracts/traffic.ts` is what other modules may read about other cars and pedestrians.
 - The HUD is plain DOM, not Vue, because it changes every frame. It takes no pointer events. With a mouse the
