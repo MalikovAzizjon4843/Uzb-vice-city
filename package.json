@@ -16,6 +16,7 @@
     "sandbox": "npm run sandbox -w tools",
     "api": "node web/scripts/generate-api.mjs",
     "convert": "npm run convert -w tools --",
-    "routes": "npm run routes -w tools --"
+    "routes": "npm run routes -w tools --",
+    "sky": "npm run sky -w tools --"
   }
 }

@@ -9,7 +9,8 @@
     "sandbox": "tsx src/sandbox.ts",
     "convert": "tsx src/convert.ts",
     "routes": "tsx src/routes.ts",
-    "share": "tsx src/share.ts"
+    "share": "tsx src/share.ts",
+    "sky": "tsx src/sky.ts"
   },
   "dependencies": {
     "@game/web": "*",
