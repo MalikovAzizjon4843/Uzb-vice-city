@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -33,6 +34,7 @@ class RaceTest extends ApiTestBase {
   private final class Page implements WebSocket.Listener {
     private final LinkedBlockingQueue<String> received = new LinkedBlockingQueue<>();
     private final StringBuilder part = new StringBuilder();
+    private final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final WebSocket socket;
 
     Page(Browser browser) {
@@ -57,6 +59,12 @@ class RaceTest extends ApiTestBase {
         part.setLength(0);
       }
       ws.request(1);
+      return null;
+    }
+
+    @Override
+    public CompletionStage<?> onClose(WebSocket ws, int code, String reason) {
+      closed.complete(code);
       return null;
     }
 
@@ -229,12 +237,139 @@ class RaceTest extends ApiTestBase {
     var second = new Page(new Browser()).enter();
     var code = first.create(2).get("code").asString();
     int id = second.join(code).get("you").asInt();
-    first.socket.abort();
+    first.say(Map.of("type", "leave"));
     assertThat(second.hear("room").get("host").asInt()).isEqualTo(id);
     second.say(Map.of("type", "leave"));
     second.hear("lobby");
     second.say(Map.of("type", "join", "code", code));
     assertThat(second.problem()).isEqualTo("room_not_found");
+  }
+
+  private static Map<String, Object> resume(JsonNode room) {
+    return Map.of(
+        "type", "resume", "cityId", "sandbox", "code", room.get("code").asString(), "seat",
+        room.get("seat").asString());
+  }
+
+  private JsonNode comeBack(Page page, JsonNode room) {
+    page.say(resume(room));
+    return page.hear("room");
+  }
+
+  @Test
+  void theHostFindsTheRoomAgainWithinThreeMinutes() {
+    var browser = new Browser();
+    var host = new Page(browser).enter();
+    var room = host.create(2);
+    var code = room.get("code").asString();
+    host.socket.abort();
+    clock.skip(Duration.ofSeconds(100));
+
+    // Meanwhile a friend follows the link.
+    var friend = new Page(new Browser()).enter();
+    var seen = friend.join(code);
+    assertThat(seen.get("host").asInt()).isEqualTo(room.get("you").asInt());
+    assertThat(seen.get("away").toString()).isEqualTo("[" + room.get("you").asInt() + "]");
+    clock.skip(Duration.ofSeconds(75));
+
+    var again = new Page(browser);
+    var back = comeBack(again, room);
+    assertThat(back.get("you").asInt()).isEqualTo(room.get("you").asInt());
+    assertThat(back.get("host").asInt()).isEqualTo(room.get("you").asInt());
+    assertThat(back.get("away").size()).isZero();
+    assertThat(back.get("racers").size()).isEqualTo(2);
+    again.say(Map.of("type", "begin"));
+    assertThat(friend.hear("start").get("racers").size()).isEqualTo(4);
+  }
+
+  @Test
+  void theSeatIsGivenUpAfterThreeMinutes() {
+    var browser = new Browser();
+    var host = new Page(browser).enter();
+    var room = host.create(0);
+    var friend = new Page(new Browser()).enter();
+    int id = friend.join(room.get("code").asString()).get("you").asInt();
+    host.socket.abort();
+    while (friend.hear("room").get("away").isEmpty()) {}
+    clock.skip(Duration.ofSeconds(181));
+    assertThat(friend.hear("room").get("host").asInt()).isEqualTo(id);
+
+    var late = new Page(browser);
+    late.say(resume(room));
+    assertThat(late.problem()).isEqualTo("seat_lost");
+    late.hear("lobby");
+  }
+
+  @Test
+  void aSeatNeedsItsSecretAndItsAccount() {
+    var room = new Page(new Browser().signUp()).enter().create(0);
+    var thief = new Page(new Browser());
+    thief.say(resume(room));
+    assertThat(thief.problem()).isEqualTo("seat_lost");
+    thief.say(
+        Map.of(
+            "type", "resume", "cityId", "sandbox", "code", room.get("code").asString(), "seat", ""));
+    assertThat(thief.problem()).isEqualTo("seat_lost");
+  }
+
+  @Test
+  void aRacerWhoComesBackWithinThirtySecondsGoesOn() {
+    var browser = new Browser();
+    var page = new Page(browser).enter();
+    var room = page.create(1);
+    page.say(Map.of("type", "begin"));
+    var start = page.hear("start");
+    clock.skip(Duration.ofSeconds(10));
+    var place = start.get("grid").get(gridOf(start, room.get("you").asInt()));
+    double x = place.get("x").asDouble() + 3;
+    double z = place.get("z").asDouble() + 3;
+    page.report(x, z);
+    page.socket.abort();
+    clock.skip(Duration.ofSeconds(25));
+
+    var again = new Page(browser);
+    assertThat(comeBack(again, room).get("racing").asBoolean()).isTrue();
+    var goesOn = again.hear("start");
+    assertThat(goesOn.get("startsAt").asLong()).isEqualTo(start.get("startsAt").asLong());
+    var here = goesOn.get("grid").get(gridOf(goesOn, room.get("you").asInt()));
+    assertThat(here.get("x").asDouble()).isEqualTo(x);
+    assertThat(here.get("z").asDouble()).isEqualTo(z);
+    assertThat(again.hear("positions").get("cars").size()).isEqualTo(2);
+  }
+
+  @Test
+  void aRacerWhoStaysAwayLosesTheRaceButNotTheRoom() {
+    var browser = new Browser();
+    var page = new Page(browser).enter();
+    var room = page.create(0);
+    var friend = new Page(new Browser()).enter();
+    friend.join(room.get("code").asString());
+    page.say(Map.of("type", "begin"));
+    friend.hear("start");
+    page.socket.abort();
+    for (int i = 0; i < 32; i++) {
+      clock.skip(Duration.ofSeconds(1));
+      friend.say(Map.of("type", "ping", "at", 1));
+      friend.hear("pong");
+    }
+    while (friend.hear("positions").get("cars").size() != 1) {}
+
+    var again = new Page(browser);
+    var back = comeBack(again, room);
+    assertThat(back.get("running").asBoolean()).isTrue();
+    assertThat(back.get("racing").asBoolean()).isFalse();
+    friend.say(Map.of("type", "leave"));
+    again.hear("results");
+  }
+
+  @Test
+  void aNewPageTakesTheSeatFromAConnectionThatOnlySeemsOpen() {
+    var browser = new Browser();
+    var old = new Page(browser).enter();
+    var room = old.create(0);
+    var back = comeBack(new Page(browser), room);
+    assertThat(back.get("racers").size()).isEqualTo(1);
+    assertThat(old.closed.orTimeout(5, TimeUnit.SECONDS).join()).isEqualTo(4001);
   }
 
   @Test

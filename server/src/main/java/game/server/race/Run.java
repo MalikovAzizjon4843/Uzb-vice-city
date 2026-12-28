@@ -2,6 +2,8 @@ package game.server.race;
 
 import game.server.progress.Cities.Bounds;
 import game.server.race.ServerMessage.CarPosition;
+import game.server.race.ServerMessage.RacerInfo;
+import game.server.race.Track.Place;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -95,6 +97,16 @@ final class Run {
                     r.passed,
                     r.finished()))
         .toList();
+  }
+
+  /** Where the cars are now, for who comes back in the middle. Those that have left keep the old place. */
+  List<Place> placesOf(List<RacerInfo> infos, List<Place> old) {
+    var places = new ArrayList<>(old);
+    for (int i = 0; i < places.size(); i++) {
+      int id = infos.get(i).id();
+      for (var r : racers) if (r.id == id) places.set(i, new Place(r.x, r.z, r.heading));
+    }
+    return places;
   }
 
   /** The final order. Bots that are still on their way get the time they would have needed. */

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
   @Type(value = ClientMessage.Hello.class, name = "hello"),
+  @Type(value = ClientMessage.Resume.class, name = "resume"),
   @Type(value = ClientMessage.Create.class, name = "create"),
   @Type(value = ClientMessage.Join.class, name = "join"),
   @Type(value = ClientMessage.Settings.class, name = "settings"),
@@ -20,6 +21,8 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 sealed interface ClientMessage {
 
   record Hello(String cityId) implements ClientMessage {}
+
+  record Resume(String cityId, String code, String seat) implements ClientMessage {}
 
   record Create(String raceId, int bots, boolean open) implements ClientMessage {}
 

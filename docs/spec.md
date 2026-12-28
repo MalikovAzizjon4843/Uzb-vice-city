@@ -393,14 +393,19 @@ Java 21, Spring Boot, PostgreSQL, Flyway. `/actuator/health` tells whether it ru
 - A prize is 4 000 so'm for each signed-in player behind who has finished and 1 500 for any other car behind, times the
   length of the race divided by 3 km. The wallet entry has the kind `race` and the id of the run.
 - Weather and hour come from the server, so all have the same grip and the same light.
-- Whoever loses the connection during a race is out of it.
+- Whoever loses the connection keeps the seat in the room for 3 minutes after the last sign of life, also as the host and when
+  nobody else is there, and the place in a running race for 30 s. `RaceRoom.seat` is the secret for `resume`, which works
+  only for the same account. A race that starts meanwhile starts without the absent player.
 
 In the browser:
 
 - `session.ts` holds the connection and what the menu shows (Vue refs, changed by a few messages a minute). What
   changes every frame goes from it to `RaceApi` in the game, past Vue. `?room=CODE` in the address joins that room.
 - The browser is connected only while the race tab is open or the player is in a room.
+- When the connection breaks, `session.ts` takes the seat again by itself. The car is held until then. Phones often do not
+  tell that they have cut a connection, so the game asks the server when its page comes into view (`wake`). `seat.ts`
+  keeps the seat in `sessionStorage`, because phones also throw whole pages away and load them again.
 - `ServerClock` learns the server's time from the quickest pings. The start, the times and the positions use it.
 - Rivals are shown 180 ms in the past, between two known places. Without news they drive straight on for a short time.
 - From `begin` to `end` the race turns off traffic and the taxi, holds the weather and uses the minimap. `end` gives
-  everything back, also when the connection breaks.
+  everything back, also when the player does not get back into the race.

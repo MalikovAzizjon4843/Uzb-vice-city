@@ -31,12 +31,15 @@ sealed interface ServerMessage {
   record RoomState(
       String code,
       int you,
+      String seat,
       int host,
       String raceId,
       int bots,
       boolean open,
       boolean running,
-      List<RacerInfo> racers)
+      boolean racing,
+      List<RacerInfo> racers,
+      List<Integer> away)
       implements ServerMessage {}
 
   record RacerInfo(int id, String name, String carId, boolean bot) {}

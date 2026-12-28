@@ -336,6 +336,7 @@ components:
     RaceClientMessage:
       oneOf:
         - { $ref: '#/components/schemas/RaceHello' }
+        - { $ref: '#/components/schemas/RaceResume' }
         - { $ref: '#/components/schemas/RaceCreate' }
         - { $ref: '#/components/schemas/RaceJoin' }
         - { $ref: '#/components/schemas/RaceSettings' }
@@ -348,6 +349,7 @@ components:
         propertyName: type
         mapping:
           hello: '#/components/schemas/RaceHello'
+          resume: '#/components/schemas/RaceResume'
           create: '#/components/schemas/RaceCreate'
           join: '#/components/schemas/RaceJoin'
           settings: '#/components/schemas/RaceSettings'
@@ -364,6 +366,16 @@ components:
       properties:
         type: { type: string, const: hello }
         cityId: { type: string }
+    RaceResume:
+      type: object
+      description: "Instead of hello, after a broken connection. Answered with the room, or with the problem seat_lost and the lobby."
+      additionalProperties: false
+      required: [type, cityId, code, seat]
+      properties:
+        type: { type: string, const: resume }
+        cityId: { type: string }
+        code: { type: string }
+        seat: { type: string, description: "From the last RaceRoom." }
     RaceCreate:
       type: object
       additionalProperties: false
@@ -488,17 +500,20 @@ components:
     RaceRoom:
       type: object
       additionalProperties: false
-      required: [type, code, you, host, raceId, bots, open, running, racers]
+      required: [type, code, you, seat, host, raceId, bots, open, running, racing, racers, away]
       properties:
         type: { type: string, const: room }
         code: { type: string }
         you: { type: integer }
+        seat: { type: string, description: "Secret. Whoever has it can take this player's place again with RaceResume." }
         host: { type: integer }
         raceId: { type: string }
         bots: { type: integer, minimum: 0, maximum: 9, description: 'Wanted number of bots. Players come first when there is no room for both.' }
         open: { type: boolean, description: "Listed for everybody. Otherwise only the code leads in." }
         running: { type: boolean }
+        racing: { type: boolean, description: "This player is in the race that is running." }
         racers: { type: array, items: { $ref: '#/components/schemas/Racer' } }
+        away: { type: array, items: { type: integer }, description: "Racers whose connection is broken. Their places are kept for a while." }
     Racer:
       type: object
       additionalProperties: false
@@ -510,7 +525,7 @@ components:
         bot: { type: boolean }
     RaceStart:
       type: object
-      description: "Everybody goes to the start. `grid` has a place for each of `racers`, in the same order."
+      description: "Everybody goes to the start. `grid` has a place for each of `racers`, in the same order. After RaceResume it comes again, with the places where the cars are now."
       additionalProperties: false
       required: [type, route, startsAt, weather, hour, racers, grid]
       properties:
@@ -603,7 +618,7 @@ components:
       required: [type, code]
       properties:
         type: { type: string, const: problem }
-        code: { type: string, enum: [invalid_request, unknown_city, room_not_found, room_full, race_running, not_host, server_full] }
+        code: { type: string, enum: [invalid_request, unknown_city, room_not_found, room_full, race_running, not_host, server_full, seat_lost] }
     RaceRoute:
       type: object
       description: "A circuit made from cities/{cityId}.json by `npm run routes`."

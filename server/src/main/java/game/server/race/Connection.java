@@ -8,7 +8,8 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 /**
- * One open page. Sending happens in a thread of its own, so that a slow network holds up nobody
+ * One open page, and its player's seat in a room. The seat outlives the page for a while: then {@link
+ * #gone} is true, and another connection may take it over. Sending happens in a thread of its own, so that a slow network holds up nobody
  * else. All fields belong to the thread of {@link RaceHall}.
  */
 final class Connection {
@@ -38,6 +39,12 @@ final class Connection {
   /** Null outside of a race. */
   PlayerRacer racer;
 
+  /** The secret that gives the seat back. Null outside of a room. */
+  String seat;
+
+  /** The page is not connected any more, only its seat is left. */
+  boolean gone;
+
   long lastHeard;
   long lastMoved;
 
@@ -51,6 +58,7 @@ final class Connection {
   }
 
   void send(TextMessage message) {
+    if (gone) return;
     if (!waiting.offer(message)) close(CloseStatus.SESSION_NOT_RELIABLE);
   }
 
@@ -69,6 +77,7 @@ final class Connection {
 
   /** Call it when the session has ended. */
   void end() {
+    gone = true;
     waiting.clear();
     waiting.offer(END);
   }

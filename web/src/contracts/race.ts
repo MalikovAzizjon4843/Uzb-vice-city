@@ -28,6 +28,8 @@ export interface RaceApi extends GameSystem {
   moveBack(to: RacePlace): void;
   /** The race ends at this time of the server's clock at the latest. */
   closing(at: number): void;
+  /** False while the connection is broken: the car waits, because the server would send it back anyway. */
+  setConnected(connected: boolean): void;
   /** Gives the city back to the player. Does nothing outside of a race. */
   end(): void;
   /** The other cars in the race, for sound. */

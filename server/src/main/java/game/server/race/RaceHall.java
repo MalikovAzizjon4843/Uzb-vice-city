@@ -18,14 +18,18 @@ import game.server.race.ServerMessage.RoomState;
 import game.server.race.ServerMessage.Start;
 import game.server.race.Track.Place;
 import jakarta.annotation.PreDestroy;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -55,6 +59,15 @@ class RaceHall {
 
   /** A page that is still open says something at least this often, also in a background tab. */
   private static final long SILENCE = 90_000;
+
+  /** A player who is away keeps the seat in the room this long after the last sign of life. */
+  static final long SEAT_KEPT = 180_000;
+
+  /** And the place in a running race this long. */
+  static final long RACE_KEPT = 30_000;
+
+  /** To a page whose seat another page has taken, so that it does not try to come back. */
+  static final CloseStatus TAKEN_OVER = new CloseStatus(4001, "taken over");
 
   private static final int MAX_CONNECTIONS = 500;
 
@@ -118,9 +131,10 @@ class RaceHall {
   void close(Connection c) {
     run(
         () -> {
-          leave(c);
           connections.remove(c);
           c.end();
+          // Phones cut the connection of a page that is not in view. The player may come back.
+          if (c.room != null) changed(c.room);
         });
   }
 
@@ -139,6 +153,7 @@ class RaceHall {
             case ClientMessage.State state -> report(c, state, now);
             case ClientMessage.Ping ping -> send(c, new Pong(ping.at(), now));
             case ClientMessage.Hello hello -> hello(c, hello.cityId());
+            case ClientMessage.Resume m -> resume(c, m);
             case ClientMessage.Create m -> create(c, m);
             case ClientMessage.Join m -> join(c, m.code());
             case ClientMessage.Settings m -> change(c, m);
@@ -162,15 +177,63 @@ class RaceHall {
   }
 
   private void hello(Connection c, String cityId) {
+    if (enter(c, cityId)) sendLobby(c);
+  }
+
+  private boolean enter(Connection c, String cityId) {
     try {
       cities.boundsOf(cityId);
     } catch (ApiException e) {
       send(c, new Problem(e.code()));
-      return;
+      return false;
     }
     leave(c);
     c.cityId = cityId;
-    sendLobby(c);
+    return true;
+  }
+
+  private void resume(Connection c, ClientMessage.Resume m) {
+    if (!enter(c, m.cityId())) return;
+    var room = m.code() == null ? null : rooms.get(m.code());
+    var old = room == null ? null : seatOf(room, c, m.seat());
+    if (old == null) {
+      send(c, new Problem("seat_lost"));
+      sendLobby(c);
+      return;
+    }
+    // A guest's car is known only from the old connection, an account's from the database.
+    if (c.accountId == null) c.carId = old.carId;
+    room.replace(old, c);
+    // The server may not have noticed yet that the old one is dead.
+    if (!old.gone) old.close(TAKEN_OVER);
+    changed(room);
+    if (c.racer != null) {
+      var start = room.start;
+      var places = room.run.placesOf(start.racers(), start.grid());
+      send(
+          c,
+          new Start(
+              start.route(), start.startsAt(), start.weather(), start.hour(), start.racers(), places));
+      if (room.closingSent) send(c, new Closing(room.run.closesAt()));
+    } else if (room.run == null && room.results != null) send(c, room.results);
+  }
+
+  private static Connection seatOf(Room room, Connection c, String seat) {
+    if (seat == null || !room.cityId.equals(c.cityId)) return null;
+    var wanted = seat.getBytes(StandardCharsets.UTF_8);
+    for (var p : room.players) {
+      if (MessageDigest.isEqual(p.seat.getBytes(StandardCharsets.UTF_8), wanted)
+          && Objects.equals(p.accountId, c.accountId)) return p;
+    }
+    return null;
+  }
+
+  private void sit(Connection c, Room room) {
+    var secret = new byte[16];
+    random.nextBytes(secret);
+    c.seat = HexFormat.of().formatHex(secret);
+    room.add(c);
+    changed(room);
   }
 
   private void create(Connection c, ClientMessage.Create m) {
@@ -178,13 +241,17 @@ class RaceHall {
       send(c, new Problem("invalid_request"));
       return;
     }
+    // Rooms can outlive their connections, so they need a limit of their own.
+    if (rooms.size() >= MAX_CONNECTIONS) {
+      send(c, new Problem("server_full"));
+      return;
+    }
     var room = new Room(newCode(), c.cityId);
     room.track = routes.find(c.cityId, m.raceId());
     room.bots = m.bots();
     room.open = m.open();
     rooms.put(room.code, room);
-    room.add(c);
-    changed(room);
+    sit(c, room);
   }
 
   private void join(Connection c, String code) {
@@ -194,10 +261,7 @@ class RaceHall {
       send(c, new Problem("room_not_found"));
     } else if (room.run != null) send(c, new Problem("race_running"));
     else if (room.players.size() >= Room.MAX_RACERS) send(c, new Problem("room_full"));
-    else {
-      room.add(c);
-      changed(room);
-    }
+    else sit(c, room);
   }
 
   private void change(Connection c, ClientMessage.Settings m) {
@@ -243,8 +307,9 @@ class RaceHall {
                 .map(r -> new RacerInfo(r.id, r.name, r.carId, r instanceof BotRacer))
                 .toList(),
             grid.stream().map(r -> new Place(r.x, r.z, r.heading)).toList());
+    room.start = message;
     changed(room);
-    sendAll(room, message);
+    for (var p : room.players) if (p.racer != null) send(p, message);
   }
 
   private boolean isIdleHost(Connection c) {
@@ -279,11 +344,24 @@ class RaceHall {
         sendAll(room, new Closing(run.closesAt()));
       }
     }
+    // After the races, because a race that ends now has kept all places to its end.
+    for (var room : List.copyOf(rooms.values())) giveUpSeats(room, now);
     for (var c : connections) {
       if (now - c.lastHeard > SILENCE) c.close(CloseStatus.SESSION_NOT_RELIABLE);
       else if (c.room == null && c.cityId != null && changedCities.contains(c.cityId)) sendLobby(c);
     }
     changedCities.clear();
+  }
+
+  private void giveUpSeats(Room room, long now) {
+    for (var p : List.copyOf(room.players)) {
+      long quiet = now - p.lastHeard;
+      if (p.gone && quiet > SEAT_KEPT) leave(p);
+      else if (p.racer != null && quiet > RACE_KEPT) {
+        room.leaveRun(p);
+        changed(room);
+      }
+    }
   }
 
   /** Ends the race now. The results follow when the prizes are in the wallets. */
@@ -309,7 +387,8 @@ class RaceHall {
     }
     room.run = null;
     room.paying = false;
-    sendAll(room, new Results(entries));
+    room.results = new Results(entries);
+    sendAll(room, room.results);
     if (!room.players.isEmpty()) changed(room);
   }
 
@@ -326,12 +405,15 @@ class RaceHall {
           new RoomState(
               room.code,
               c.id,
+              c.seat,
               room.host().id,
               room.track.route.id(),
               room.bots,
               room.open,
               room.run != null,
-              room.racers()));
+              c.racer != null,
+              room.racers(),
+              room.players.stream().filter(p -> p.gone).map(p -> p.id).toList()));
     }
   }
 

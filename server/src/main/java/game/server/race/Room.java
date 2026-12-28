@@ -38,6 +38,13 @@ final class Room {
   boolean paying;
 
   boolean closingSent;
+
+  /** What the players of the current run got at its start. */
+  ServerMessage.Start start;
+
+  /** Of the last race, for who was away when it ended. */
+  ServerMessage.Results results;
+
   private int nextId = 1;
 
   Room(String code, String cityId) {
@@ -57,22 +64,43 @@ final class Room {
   }
 
   void remove(Connection player) {
+    leaveRun(player);
     players.remove(player);
-    if (run != null && player.racer != null) run.leave(player.racer);
     player.room = null;
+    player.seat = null;
+  }
+
+  /** The player stays in the room. */
+  void leaveRun(Connection player) {
+    if (run != null && player.racer != null) run.leave(player.racer);
     player.racer = null;
+  }
+
+  /** The same player with a new connection. Everything stays as it was, also who is the host. */
+  void replace(Connection old, Connection next) {
+    players.set(players.indexOf(old), next);
+    next.room = this;
+    next.id = old.id;
+    next.seat = old.seat;
+    next.racer = old.racer;
+    next.name = old.name;
+    old.room = null;
+    old.seat = null;
+    old.racer = null;
   }
 
   /** Puts players and bots on the grid in a random order. */
   List<Racer> startRun(Bounds bounds, long startsAt, RandomGenerator random) {
-    int count = Math.min(MAX_RACERS, players.size() + bots);
+    // Whoever is away now would only stand in the way. The seat in the room stays.
+    var present = players.stream().filter(p -> !p.gone).toList();
+    int count = Math.min(MAX_RACERS, present.size() + bots);
     var slots = new ArrayList<Integer>();
     for (int i = 0; i < count; i++) slots.add(i);
     Collections.shuffle(slots, Random.from(random));
 
     var racers = new Racer[count];
     int n = 0;
-    for (var p : players) {
+    for (var p : present) {
       int slot = slots.get(n++);
       p.racer =
           new PlayerRacer(p.id, p.name, p.carId, p.accountId, track, track.grid(slot), startsAt);
