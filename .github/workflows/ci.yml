@@ -75,7 +75,8 @@ jobs:
           cache-dependency-path: server/pom.xml
       - run: npm ci
       - run: npm test -w tools
-      # PostgreSQL is installed here but has neither our user nor our database, and there is no cloudflared.
+      # PostgreSQL is installed here but has neither our user nor our database, and there is no cloudflared. Only a
+      # database that somebody has named must work, otherwise the game brings its own.
       - name: npm run share lists what is missing
         shell: bash
         run: |
@@ -83,9 +84,9 @@ jobs:
           if npm run share > share.log 2>&1; then exit 1; fi
           cat share.log
           grep -q 'cloudflared' share.log
+          if grep -q 'PostgreSQL' share.log; then exit 1; fi
+          if DB_URL=jdbc:postgresql://localhost:5432/game npm run share > share.log 2>&1; then exit 1; fi
+          cat share.log
           grep 'CREATE' share.log > setup.sql
           PGPASSWORD=root "$PGBIN/psql" -U postgres -v ON_ERROR_STOP=1 -f setup.sql
-          if npm run share > share.log 2>&1; then exit 1; fi
-          cat share.log
-          if grep -q 'PostgreSQL' share.log; then exit 1; fi
       - run: npm run check:server

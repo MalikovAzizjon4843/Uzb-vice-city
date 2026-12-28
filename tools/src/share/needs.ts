@@ -1,6 +1,7 @@
 // What has to be on this computer before the game can be shared. Everything is only looked at, nothing is changed.
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { installHint } from './tunnel';
@@ -36,29 +37,64 @@ export function readJava(output: string): JavaInfo | null {
   return home && version ? { version, home } : null;
 }
 
-/** Null when it is good enough. */
-export function judgeJava(java: JavaInfo | null, javaHome: string | undefined, hasCompiler: boolean): Missing | null {
-  const install =
-    process.platform === 'win32'
-      ? 'winget install --id EclipseAdoptium.Temurin.21.JDK\n(keyin yangi terminal oching)'
-      : `JDK ${JAVA}: https://adoptium.net/temurin/releases/?version=${JAVA}`;
-  const variable = javaHome ? `\nJAVA_HOME hozir: ${javaHome}\nUni yangi JDK papkasiga o'zgartiring.` : '';
-  if (!java) return { what: `Java ${JAVA} yoki yangirog'i topilmadi`, todo: install + variable };
-  if (java.version < JAVA) return { what: `Java ${java.version} eski, ${JAVA} yoki yangirog'i kerak`, todo: install + variable };
-  if (!hasCompiler) return { what: `Java ${java.version} bor, lekin JDK emas (javac yo'q)`, todo: install + variable };
-  return null;
+/**
+ * The Java to use. JAVA_HOME and PATH come first, because somebody has chosen them. Of the others the oldest that is new
+ * enough wins: it is the closest to the version that the server is made for.
+ */
+export function chooseJava(chosen: readonly (JavaInfo | null)[], others: readonly (JavaInfo | null)[]): JavaInfo | null {
+  const good = (java: JavaInfo | null): java is JavaInfo => java !== null && java.version >= JAVA;
+  return chosen.find(good) ?? others.filter(good).sort((a, b) => a.version - b.version)[0] ?? null;
 }
 
-/** The path of the Java that Maven will use as well: JAVA_HOME first, then PATH. */
-export function findJava(): Found<string> {
-  const javaHome = process.env['JAVA_HOME'] || undefined;
-  const program = process.platform === 'win32' ? '.exe' : '';
-  const { stdout, stderr } = spawnSync(javaHome ? join(javaHome, 'bin', `java${program}`) : 'java', ['-XshowSettings:properties', '-version'], {
-    encoding: 'utf8',
-  });
+/** Folders in which installers put one folder for each JDK. */
+export function javaFolders(env: Readonly<Record<string, string | undefined>>, home: string): string[] {
+  const vendors = ['Java', 'Eclipse Adoptium', 'Amazon Corretto', 'Microsoft', 'Zulu', 'BellSoft'];
+  const programs = [env['ProgramFiles'], env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'Programs')];
+  return [
+    // IntelliJ IDEA downloads them here.
+    join(home, '.jdks'),
+    ...programs.flatMap((folder) => (folder ? vendors.map((vendor) => join(folder, vendor)) : [])),
+    '/usr/lib/jvm',
+  ];
+}
+
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
+/** Asks a Java about itself. Null when it does not run or has no compiler. */
+function askJava(program: string): JavaInfo | null {
+  const { stdout, stderr } = spawnSync(program, ['-XshowSettings:properties', '-version'], { encoding: 'utf8' });
   const java = readJava(`${stdout ?? ''}\n${stderr ?? ''}`);
-  const missing = judgeJava(java, javaHome, java !== null && existsSync(join(java.home, 'bin', `javac${program}`)));
-  return missing ? { missing } : { found: join(java!.home, 'bin', `java${program}`) };
+  return java && existsSync(join(java.home, 'bin', `javac${EXE}`)) ? java : null;
+}
+
+function subfolders(folder: string): string[] {
+  try {
+    return readdirSync(folder).map((entry) => join(folder, entry));
+  } catch {
+    return [];
+  }
+}
+
+export interface Java {
+  /** For the JAVA_HOME of the programs we start. The one of the system stays as it is. */
+  readonly home: string;
+  readonly program: string;
+}
+
+/** A JDK that is new enough, wherever it is. */
+export function findJava(folders = javaFolders(process.env, homedir())): Found<Java> {
+  const programIn = (home: string): string => join(home, 'bin', `java${EXE}`);
+  const javaHome = process.env['JAVA_HOME'];
+  const chosen = [...(javaHome ? [programIn(javaHome)] : []), 'java'].map(askJava);
+  const java =
+    chooseJava(chosen, []) ??
+    chooseJava([], folders.flatMap(subfolders).map(programIn).filter((program) => existsSync(program)).map(askJava));
+  if (java) return { found: { home: java.home, program: programIn(java.home) } };
+  const todo =
+    process.platform === 'win32'
+      ? 'winget install --id EclipseAdoptium.Temurin.21.JDK\n(JAVA_HOME va PATH o\'zgarishi shart emas)'
+      : `https://adoptium.net/temurin/releases/?version=${JAVA}`;
+  return { missing: { what: `JDK ${JAVA} yoki yangirog'i topilmadi`, todo } };
 }
 
 // cloudflared

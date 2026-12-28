@@ -367,9 +367,15 @@ Java 21, Spring Boot, PostgreSQL, Flyway. `/actuator/health` tells whether it ru
 
 - `npm run share` (`tools/src/share.ts`) builds everything, starts the server on a free port of 127.0.0.1 and opens a
   Cloudflare quick tunnel to that port, with a QR code in the terminal. It is for tests: the address changes every time, and
-  Cloudflare gives no guarantee and allows 200 requests at once. It uses the local database. Before it builds anything it
-  checks Java, cloudflared and the database (`share/needs.ts`), lists all that is missing and prints the SQL for a missing user
-  or database. It never changes a database itself; only the server's migrations do, in a database that is empty or ours.
+  Cloudflare gives no guarantee and allows 200 requests at once. Before it builds anything it
+  checks Java, cloudflared and the database (`share/needs.ts`) and lists all that is missing.
+- It looks for a JDK 21 or later itself: `JAVA_HOME`, `PATH`, then `~/.jdks` and Program Files. Maven and the server get it
+  as their own `JAVA_HOME`; the one of the system stays as it is.
+- The database is the one of `DB_URL` or, without it, `game` on port 5432. When that cannot be used, Windows gets a
+  PostgreSQL of our own (`share/portable.ts`): programs from npm, a free port of 127.0.0.1, a random password, and data in
+  `data/postgres`, which git ignores and which stays for the next time. Deleting that folder deletes all accounts in it.
+  Other systems get the SQL for the missing user or database instead. No other PostgreSQL is ever changed, except by the
+  server's migrations in a database that is empty or ours.
 - `server/Dockerfile` builds one image with the server and the game. `compose.prod.yaml` runs it with PostgreSQL and limits of
   memory and CPU. It publishes one port, on the machine itself; https is the task of a proxy in front of it. Nothing is
   deployed.

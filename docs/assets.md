@@ -57,4 +57,5 @@ Wikimedia Commons showed what the buildings look like. None is in the repository
 | --- | --- | --- |
 | clipper2-ts | BSL-1.0 | `tools/src/convert`, polygon clipping |
 | pg | MIT | `tools/src/share`, checks the database |
+| [@embedded-postgres/windows-x64](https://github.com/leinelissen/embedded-postgres) | MIT, PostgreSQL itself: PostgreSQL License | `tools/src/share`, the database for `npm run share` on Windows |
 | uqr | MIT | `tools/src/share`, QR code in the terminal |

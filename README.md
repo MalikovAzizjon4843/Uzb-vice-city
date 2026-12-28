@@ -25,9 +25,9 @@ npm run dev          # http://localhost:5173
 
 Touch screens show their own buttons.
 
-`npm run share` shows the game on a phone: it prints a temporary https address and its QR code. It needs a JDK 21,
-PostgreSQL and [cloudflared](https://developers.cloudflare.com/tunnel/get-started/), says at once what is missing, and works
-until Ctrl+C. Whoever knows the address can play.
+`npm run share` shows the game on a phone: it prints a temporary https address and its QR code. It needs
+[cloudflared](https://developers.cloudflare.com/tunnel/get-started/) and a JDK 21 or later, which it finds by itself, and on
+Windows it brings its own database if there is none (`data/postgres`). It says at once what is missing, and works until Ctrl+C. Whoever knows the address can play.
 
 The server needs a JDK 21 and PostgreSQL: `npm run check:server`. Maven is downloaded by itself. For the database run
 `docker compose up -d`, or in a PostgreSQL of your own `CREATE ROLE game LOGIN PASSWORD 'game';` and

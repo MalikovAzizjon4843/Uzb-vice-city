@@ -1,9 +1,12 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:net';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe as group, expect, it } from 'vitest';
-import { checkDatabase, databaseSettings, describe, explainDatabase, judgeJava, readJava } from '../src/share/needs';
+import type { JavaInfo } from '../src/share/needs';
+import { checkDatabase, chooseJava, databaseSettings, describe, explainDatabase, findJava, javaFolders, readJava } from '../src/share/needs';
 
 group('Java', () => {
   const output = (version: string, home: string): string =>
@@ -15,15 +18,25 @@ group('Java', () => {
     expect(readJava('')).toBeNull();
   });
 
-  it('wants a JDK of version 21 or later', () => {
-    const java = (version: number): { version: number; home: string } => ({ version, home: '/x' });
-    expect(judgeJava(java(21), undefined, true)).toBeNull();
-    expect(judgeJava(java(25), undefined, true)).toBeNull();
-    expect(judgeJava(java(17), undefined, true)?.what).toContain('17');
-    expect(judgeJava(java(21), undefined, false)?.what).toContain('javac');
-    expect(judgeJava(null, undefined, false)?.what).toContain('topilmadi');
-    // Otherwise a new Java would not help, because the old one is still chosen.
-    expect(judgeJava(java(17), 'C:\\old', true)?.todo).toContain('C:\\old');
+  it('takes what somebody has chosen, and otherwise the oldest that is new enough', () => {
+    const java = (version: number): JavaInfo => ({ version, home: `/jdk-${version}` });
+    expect(chooseJava([java(25)], [java(21)])?.version).toBe(25);
+    expect(chooseJava([java(17), null], [java(25), java(17), null, java(21), java(23)])?.version).toBe(21);
+    expect(chooseJava([java(17)], [java(11)])).toBeNull();
+  });
+
+  it('looks where IntelliJ IDEA and the installers put them', () => {
+    const folders = javaFolders({ ProgramFiles: 'C:\\Program Files' }, 'home');
+    expect(folders).toContain(join('home', '.jdks'));
+    expect(folders).toContain(join('C:\\Program Files', 'Eclipse Adoptium'));
+  });
+
+  it('does not stumble over folders that are missing, and leaves JAVA_HOME alone', () => {
+    const before = process.env['JAVA_HOME'];
+    const java = findJava([join('no', 'such', 'folder')]);
+    if ('missing' in java) expect(java.missing.what).toContain('JDK 21');
+    else expect(existsSync(java.found.program)).toBe(true);
+    expect(process.env['JAVA_HOME']).toBe(before);
   });
 });
 

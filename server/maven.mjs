@@ -5,10 +5,11 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const windows = process.platform === 'win32';
-const { status, error } = spawnSync(windows ? '.\\mvnw.cmd' : './mvnw', process.argv.slice(2), {
+const args = process.argv.slice(2);
+// Windows starts .cmd files only through a shell, which takes the whole command as one line.
+const { status, error } = spawnSync(windows ? ['.\\mvnw.cmd', ...args].join(' ') : './mvnw', windows ? [] : args, {
   cwd: fileURLToPath(new URL('.', import.meta.url)),
   stdio: 'inherit',
-  // Windows starts .cmd files only through a shell.
   shell: windows,
 });
 if (error) console.error(error.message);
