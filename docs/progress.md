@@ -9,7 +9,7 @@
 | 4. Backend: accounts, garage, wallet | done, see what is not checked |
 | 5. Online race | done, see what is not checked |
 | 6. Second city | done, see what is not checked |
-| 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | A to D accepted. E: the hotel and Registon accepted, the other four are done and wait for the owner's opinion |
+| 7. Looks: A light and shadow, B facades, C streets, D cars, E landmarks | done and accepted, see what is not checked |
 | 8. Phones and play over the internet | built, waits for the test on a real phone |
 
 ## Stage 0
@@ -187,8 +187,9 @@ places: at most 137 draw calls and 310 000 triangles. With traffic at the start:
 
 Known gaps:
 
-- Monuments look like office blocks: they get walls with rows of windows, flat roofs and stepped domes. Most of
-  their names are missing, because OSM has them on the outline and the converter uses the parts.
+- Monuments other than Registon and Bibixonim (stage 7E) are built from the map: brick walls with niches and a frieze,
+  flat roofs and stepped domes, not their real shape. Most of their names are missing, because OSM has them on the outline
+  and the converter uses the parts.
 - The tombs of Shohizinda have no height in OSM and get 3 to 6 m.
 
 Not checked yet:
@@ -227,7 +228,7 @@ drew all of it. Painting the texture takes about 0.3 s once at the start in the 
 
 Known gaps:
 
-- Famous buildings are still ordinary ones (part E). Monuments have brick, niches and a frieze, not their real shape.
+- Monuments without a model of their own (stage 7E) have brick, niches and a frieze, not their real shape.
 - Lit shops do not throw light on the pavement.
 - A street behind a block border is not seen, so such a building may have its entrance on another side.
 
@@ -295,7 +296,8 @@ Not checked yet:
 Done: the landmark system, and models of the hotel "O‘zbekiston", Registon with its three madrasas, the Palace of
 Conventions, both clock towers, the Temurid museum with its fountain, and Bibixonim. An ordinary building is replaced when
 its block is built, the collider follows the new shape, the minimap shows a sign, and each landmark has its own light at
-night: orange, white, or white beams on the blind walls of the hotel. Driven with a car in a test: it enters the niche of a
+night: orange, white, or white beams on the blind walls of the hotel. The clock towers show the time of the game: the hands
+are drawn by the shader, compared with the set time at 6:50, 14:25, 15:00 and 21:40. Driven with a car in a test: it enters the niche of a
 portal and stops at the gate, and stops at a pillar of the hotel's canopy. No outside asset.
 
 | Landmark | Triangles near | far |
@@ -305,7 +307,7 @@ portal and stops at the gate, and stops at a pillar of the hotel's canopy. No ou
 | Palace of Conventions | 3 554 | 208 |
 | Clock towers, both | 4 224 | 180 |
 | Museum with its fountain | 9 318 | 496 |
-| Bibixonim | 9 306 | 520 |
+| Bibixonim | 9 666 | 616 |
 
 Street views with traffic: at most 145 draw calls and 479 000 triangles. All tiles together take about half a second to paint
 when the game starts, and a city paints only those that it uses.
@@ -317,16 +319,19 @@ because the map disagrees with them or has nothing:
   map says 24);
 - the clock towers (30 m, the map says 20) and their halls (8 m, the map says 6);
 - the museum: terrace 3 m, edge of the roof 15 m, dome 31 m (the map says 1, 10 and 16);
-- the small domes of Bibixonim (29 m, the map says 25).
+- the small domes of Bibixonim (29 m, the map says 25);
+- the great dome of Bibixonim: its foot (24 m) and its width (21.6 m) by proportion from a photo from the south, its tip
+  (40 m) from the height that Wikipedia gives, which fits the photo. Its shape is that of the photo.
 
 Known gaps:
 
 - Guessed, because no photo was at hand: the back of the hotel and its low hall, the yards and back walls of the madrasas,
   the sides and the back of the Palace of Conventions, the back of the
-  museum, and Bibixonim as a whole: photos showed its walls, towers and small domes, but neither the front of its gate nor
-  its main mosque.
+  museum, and of Bibixonim the front of the gate and the walls of the main mosque below its dome.
+- Bibixonim differs from the photos: its small domes are slimmer, its towers are round and not eight-sided, and there is no
+  gate in the northern wall. From the yard the portal hides the great dome.
 - The ground is flat: the hotel's steps and the sunken middle of Registon are missing.
-- The yards cannot be entered. The clocks always show ten past ten.
+- The yards cannot be entered.
 - The hexagonal trade dome behind Sherdor is still an ordinary building.
 
 Not checked yet:

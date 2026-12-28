@@ -48,6 +48,8 @@ Wikimedia Commons showed what the buildings look like. None is in the repository
 | [Bibi-Khanym Mosque](<https://commons.wikimedia.org/wiki/File:Bibi-Khanym_Mosque,_Samarkand.jpg>) | Bgag | CC0 |
 | [Bibi Khanym Mosque](<https://commons.wikimedia.org/wiki/File:Bibi_Khanym_Mosque,_Samarkand.jpg>) | 26D | CC BY-SA 4.0 |
 | [Биби-Ханым 01](<https://commons.wikimedia.org/wiki/File:Самарканд._Биби-Ханым_01.jpg>) | Екатерина Борисова | CC BY-SA 4.0 |
+| [Bibi-Khanum Mosque, general view 3](<https://commons.wikimedia.org/wiki/File:Samarkand_Bibi-Khanum_Mosque_-_General_view_3_-_south_side_small_mosque_at_the_front_and_main_mosque_behind.JPG>) | Faqscl | CC BY-SA 3.0 |
+| [Bibi Khanym Mosque from north](<https://commons.wikimedia.org/wiki/File:Bibi_Khanym_Mosque_in_Samarkand_from_north.jpg>) | Ilya Varlamov | CC BY-SA 4.0 |
 
 ## Libraries that only the tools use
 
