@@ -22,6 +22,10 @@ export class MeshWriter {
     return this.#position.length / 3;
   }
 
+  get triangleCount(): number {
+    return this.#index.length / 3;
+  }
+
   vertex(
     x: number, y: number, z: number,
     nx: number, ny: number, nz: number,

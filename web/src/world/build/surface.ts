@@ -1,5 +1,6 @@
 import type { AreaKind, BlockData, Road } from '../../contracts/block';
 import { AreaKind as Kind, RoadClass } from '../../contracts/block';
+import type { FlatPoints } from '../../contracts/geo';
 import { Surface } from '../../contracts/world';
 import { areasInDrawOrder, roadsInDrawOrder } from './ground';
 import { SURFACE_SIZE } from './payload';
@@ -44,9 +45,10 @@ function paintRoad(out: Uint8Array, road: Road): void {
   }
 }
 
-/** 1 where a building stands. */
-export function buildFootprints(block: BlockData): Uint8Array {
+/** 1 where a building stands, or something else that is as large as one. */
+export function buildFootprints(block: BlockData, others: readonly FlatPoints[] = []): Uint8Array {
   const out = new Uint8Array(SURFACE_SIZE * SURFACE_SIZE);
   for (const b of block.buildings) rasterize(b.rings, SURFACE_SIZE, (x, z) => void (out[z * SURFACE_SIZE + x] = 1));
+  for (const ring of others) rasterize([ring], SURFACE_SIZE, (x, z) => void (out[z * SURFACE_SIZE + x] = 1));
   return out;
 }

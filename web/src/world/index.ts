@@ -6,12 +6,15 @@ import type { CreateWorld, LoadedBlock, RoadHit } from '../contracts/world';
 import { Surface, blockKey } from '../contracts/world';
 import type { TreeCollider } from './blockColliders';
 import { addColliders, thinTrees } from './blockColliders';
+import { landmarksOf } from '../config/cities';
 import { createBlockLoader } from './blockLoader';
 import { BlockStreamer, blockDistance } from './blockStreamer';
 import { BlockView } from './blockView';
 import type { BlockPayload } from './build/payload';
 import { SURFACE_SIZE } from './build/payload';
 import { wrapHours } from './daylight';
+import { replacedBy } from './landmarks/buildLandmark';
+import { LandmarkField } from './landmarks/landmarkField';
 import { loadManifest } from './loadManifest';
 import { createMaterials } from './materials';
 import { PropField } from './propField';
@@ -47,7 +50,9 @@ export const createWorld: CreateWorld = async (ctx) => {
   const models = createPropGeometries();
   const field = new PropField(scene, materials, models);
   const sky = createSky(ctx, materials);
-  const loader = createBlockLoader();
+  const landmarks = landmarksOf(city.id);
+  const famous = new LandmarkField(ctx, materials, landmarks, projection);
+  const loader = createBlockLoader(replacedBy(landmarks, projection));
   const listeners = new Set<() => void>();
   const focus = { x: spawns[0]!.x, z: spawns[0]!.z };
   let timeOfDay = START_HOUR;
@@ -128,6 +133,7 @@ export const createWorld: CreateWorld = async (ctx) => {
       return best;
     },
     loadedBlocks: streamer.views,
+    landmarks: landmarks.map((l) => ({ id: l.id, name: l.name, icon: l.icon, ...projection.toWorld(l) })),
     onBlocksChanged(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -149,6 +155,7 @@ export const createWorld: CreateWorld = async (ctx) => {
       reflections.update(frameDt, sky.surroundings);
       streamer.pump(INSTALL_BUDGET_MS);
       for (const { view } of streamer.views.values()) view.update(focus.x, focus.z);
+      famous.update(focus.x, focus.z);
       if (treeShare !== quality.trees) {
         treeShare = quality.trees;
         for (const { trees } of streamer.views.values()) thinTrees(trees, treeShare);
@@ -167,6 +174,7 @@ export const createWorld: CreateWorld = async (ctx) => {
       reflections.dispose();
       sky.dispose();
       field.dispose();
+      famous.dispose();
       models.dispose();
       materials.dispose();
     },

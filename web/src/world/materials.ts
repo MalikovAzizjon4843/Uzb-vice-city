@@ -1,12 +1,15 @@
 import type { IUniform, Material } from 'three';
 import {
-  Color, CustomBlending, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, OneFactor, RGBAIntegerFormat, RepeatWrapping,
+  Color, CustomBlending, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, OneFactor, RGBAIntegerFormat, RepeatWrapping, SRGBColorSpace,
   UnsignedByteType, Vector3, ZeroFactor,
 } from 'three';
 import { ACCENTS, FRAMES, LAYOUT_COUNT, PERIOD, TALL, Tile, layoutTable } from './build/facades';
 import { DITCH, Ground, PAVEMENT_WIDTH, RoadBed } from './build/ground';
 import { GroundLight, LIGHT_SPAN } from './groundLight';
 import { GroundLayer, SLABS, createGroundTexture } from './groundTextures';
+import { LANDMARK } from './landmarks/shader';
+import { LAYER_COUNT } from './landmarks/layers';
+import { TILE, paintTiles } from './landmarks/tileAtlas';
 import { LAYERS, SIGN_COUNT, TILE_SIZE, WALL_GAIN, paintAtlas } from './facadeAtlas';
 
 /** Values shared by all world shaders, changed in place by the sky. */
@@ -17,6 +20,8 @@ export interface WorldUniforms {
   readonly uSky: IUniform<Color>;
   /** Water on the ground, 0..1. */
   readonly uWet: IUniform<number>;
+  /** From the ground to the sun or the moon. */
+  readonly uSun: IUniform<Vector3>;
 }
 
 export interface WorldMaterials {
@@ -26,6 +31,10 @@ export interface WorldMaterials {
   readonly plain: Material;
   readonly asphalt: Material;
   readonly prop: Material;
+  /** Famous buildings, see landmarks/. */
+  readonly landmark: Material;
+  /** Paints these layers of the landmark texture. Without it landmarks are black. */
+  paintLandmarks(layers: ReadonlySet<number>): void;
   readonly light: GroundLight;
   readonly uniforms: WorldUniforms;
   dispose(): void;
@@ -447,6 +456,10 @@ const INPUTS = {
     declare: 'varying vec2 vDetail;\nflat varying vec2 vWall;', attribute: 'attribute vec4 detail;',
     fill: 'vDetail = detail.xy;\nvWall = detail.zw;',
   },
+  landmark: {
+    declare: 'varying vec2 vDetail;\nflat varying float vLayer;\nvarying float vGlow;', attribute: 'attribute vec4 detail;',
+    fill: 'vDetail = detail.xy;\nvLayer = detail.z;\nvGlow = color.a;',
+  },
 } as const;
 
 const WALL_UNIFORMS = /* glsl */ `
@@ -455,6 +468,10 @@ uniform highp usampler2D uLayout;
 uniform vec3 uAccents[${ACCENTS.length}];
 uniform vec3 uFrames[${FRAMES.length}];
 `;
+
+const LIBRARY: Readonly<Record<keyof typeof INPUTS, string>> = {
+  prop: '', wall: WALL_UNIFORMS, flat: TILES, landmark: 'uniform highp sampler2DArray uTiles;\nuniform vec3 uSun;',
+};
 
 function lambert(uniforms: Record<string, IUniform>, key: string, fragment: string, input: keyof typeof INPUTS): MeshLambertMaterial {
   const { declare, attribute, fill } = INPUTS[input];
@@ -471,7 +488,7 @@ function lambert(uniforms: Record<string, IUniform>, key: string, fragment: stri
         `#include <fog_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\n${fill}`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${varyings}${COMMON}${input === 'wall' ? WALL_UNIFORMS : input === 'flat' ? TILES : ''}`)
+      .replace('#include <common>', `#include <common>\n${varyings}${COMMON}${LIBRARY[input]}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${fragment}`);
   };
   material.customProgramCacheKey = () => `world-${key}`;
@@ -493,8 +510,19 @@ function createFacadeTextures(): { atlas: DataArrayTexture; layout: DataTexture 
   return { atlas, layout };
 }
 
+function createLandmarkTexture(): DataArrayTexture {
+  const texture = new DataArrayTexture(new Uint8Array(4), 1, 1, 1);
+  texture.colorSpace = SRGBColorSpace;
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 export function createMaterials(): WorldMaterials {
-  const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 } };
+  const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 }, uSun: { value: new Vector3(0, 1, 0) } };
   const facades = createFacadeTextures();
   const linear = (colors: readonly number[]): IUniform<Color[]> => ({ value: colors.map((c) => new Color(c)) });
   const walls = {
@@ -508,6 +536,8 @@ export function createMaterials(): WorldMaterials {
   const plain = lambert(flat, 'ground', GROUND, 'flat');
   const asphalt = lambert(flat, 'asphalt', ASPHALT, 'flat');
   const prop = lambert({ ...uniforms }, 'prop', PROP, 'prop');
+  const landmarkTiles = createLandmarkTexture();
+  const landmark = lambert({ ...uniforms, uTiles: { value: landmarkTiles } }, 'landmark', LANDMARK, 'landmark');
   // The flat layers share one plane. They are painted one over another before anything that stands on
   // them, which needs no depth and cannot flicker at a distance.
   for (const m of [ground, asphalt]) {
@@ -518,8 +548,14 @@ export function createMaterials(): WorldMaterials {
     m.blendSrcAlpha = ZeroFactor;
     m.blendDstAlpha = OneFactor;
   }
-  const all = [building, ground, plain, asphalt, prop, facades.atlas, facades.layout, tiles, light];
-  return { building, ground, plain, asphalt, prop, light, uniforms, dispose: () => all.forEach((m) => m.dispose()) };
+  const all = [building, ground, plain, asphalt, prop, landmark, landmarkTiles, facades.atlas, facades.layout, tiles, light];
+  const paintLandmarks = (layers: ReadonlySet<number>): void => {
+    // Its memory on the graphics card has the size of the first upload.
+    landmarkTiles.dispose();
+    landmarkTiles.image = { data: paintTiles(layers), width: TILE, height: TILE, depth: LAYER_COUNT };
+    landmarkTiles.needsUpdate = true;
+  };
+  return { building, ground, plain, asphalt, prop, landmark, paintLandmarks, light, uniforms, dispose: () => all.forEach((m) => m.dispose()) };
 }
 
 export const UP = new Vector3(0, 1, 0);

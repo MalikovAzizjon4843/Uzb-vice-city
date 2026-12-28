@@ -1,3 +1,4 @@
+import type { FlatPoints } from '../contracts/geo';
 import type { BlockPayload } from './build/payload';
 import type { WorkerReply, WorkerRequest } from './blockWorker';
 
@@ -11,8 +12,8 @@ interface Waiting {
   reject(error: Error): void;
 }
 
-/** Fetches, decodes and builds blocks in a Web Worker. */
-export function createBlockLoader(): BlockLoader {
+/** Fetches, decodes and builds blocks in a Web Worker. Buildings inside of `replaced` are left out. */
+export function createBlockLoader(replaced: readonly FlatPoints[]): BlockLoader {
   const worker = new Worker(new URL('./blockWorker.ts', import.meta.url), { type: 'module' });
   const waiting = new Map<number, Waiting>();
   let nextId = 0;
@@ -37,7 +38,7 @@ export function createBlockLoader(): BlockLoader {
         if (broken) return reject(broken);
         const id = nextId++;
         waiting.set(id, { resolve, reject });
-        worker.postMessage({ id, url: new URL(url, document.baseURI).href } satisfies WorkerRequest);
+        worker.postMessage({ id, url: new URL(url, document.baseURI).href, replaced } satisfies WorkerRequest);
       }),
     dispose() {
       worker.terminate();

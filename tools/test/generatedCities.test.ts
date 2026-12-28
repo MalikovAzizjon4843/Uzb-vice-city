@@ -12,6 +12,7 @@ import { findProblems } from './cityRules';
 
 // The committed files of every converted city. They change only when the converter runs.
 const cityIds = (await readdir(join(repoRoot, 'cities')))
+  .filter((f) => f.endsWith('.json'))
   .map((f) => basename(f, '.json'))
   .filter((id) => existsSync(join(cityOutputDir(id), 'manifest.json')));
 

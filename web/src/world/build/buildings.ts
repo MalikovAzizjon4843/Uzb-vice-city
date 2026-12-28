@@ -236,14 +236,19 @@ export class ColliderWriter {
     if (b.minHeight > COLLIDER_MAX_BOTTOM) return;
     const top = planRoof(b).eaves;
     const bottom = b.minHeight > 0.5 ? b.minHeight : -1;
-    const { points, triangles } = triangulate(b.rings);
+    this.addPrism(b.rings, bottom, top);
+  }
+
+  /** Walls and a lid over any outline. */
+  addPrism(rings: readonly FlatPoints[], bottom: number, top: number): void {
+    const { points, triangles } = triangulate(rings);
     const n = points.length / 2;
     const first = this.#vertices.length / 3;
     for (const y of [bottom, top]) {
       for (let i = 0; i < points.length; i += 2) this.#vertices.push(points[i]!, y, points[i + 1]!);
     }
     let start = first;
-    for (const ring of b.rings) {
+    for (const ring of rings) {
       const count = ring.length / 2;
       for (let i = 0; i < count; i++) {
         const a = start + i, c = start + ((i + 1) % count);

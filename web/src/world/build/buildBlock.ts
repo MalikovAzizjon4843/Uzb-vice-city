@@ -1,5 +1,6 @@
-import type { BlockData } from '../../contracts/block';
-import { blockIndexAt } from '../../contracts/geo';
+import type { BlockData, Building } from '../../contracts/block';
+import type { FlatPoints } from '../../contracts/geo';
+import { blockIndexAt, blockOrigin } from '../../contracts/geo';
 import { BLOCK_SIZE } from '../../contracts/units';
 import { Surface } from '../../contracts/world';
 import { addBuildingTrim } from './buildingTrim';
@@ -13,19 +14,25 @@ import { planMedians } from './medians';
 import { MeshWriter } from './meshWriter';
 import type { BlockPayload, PropBatch } from './payload';
 import { CELLS, COLLIDER_CELLS, PropKind, SURFACE_SIZE, TRIM_CELLS } from './payload';
-import { centroid } from './polygon';
+import { centroid, isInside } from './polygon';
 import { buildProps } from './props';
 import { LAMP_ARM } from './streetside';
 import { buildFootprints, buildSurface } from './surface';
 
-/** All the heavy work for one block. Pure, so it runs in the worker and in tests. */
-export function buildBlock(block: BlockData): BlockPayload {
+/**
+ * All the heavy work for one block. Pure, so it runs in the worker and in tests. Inside of `replaced`, outlines in world
+ * metres, stand landmarks: buildings there are not drawn, and nothing else is put there.
+ */
+export function buildBlock(map: BlockData, replaced: readonly FlatPoints[] = []): BlockPayload {
+  const origin = blockOrigin(map);
+  const cleared = replaced.map((ring) => ring.map((v, i) => v - (i % 2 === 0 ? origin.x : origin.z)));
+  const block = cleared.length === 0 ? map : { ...map, buildings: map.buildings.filter((b) => !isReplaced(b, cleared)) };
   const cells = Array.from({ length: CELLS ** 2 }, () => ({ near: new MeshWriter(true), far: new MeshWriter(true) }));
   const colliders = Array.from({ length: COLLIDER_CELLS ** 2 }, () => new ColliderWriter());
 
   const trims = Array.from({ length: TRIM_CELLS ** 2 }, () => new MeshWriter(true));
   const surface = buildSurface(block);
-  const footprints = buildFootprints(block);
+  const footprints = buildFootprints(map, cleared);
   const looks = planLooks(block);
 
   // Outside of the block nothing is known, so nothing is in the way there.
@@ -66,6 +73,12 @@ export function buildBlock(block: BlockData): BlockPayload {
     colliders: colliders.map((c) => c.finish()).filter((c) => c !== null),
     surface,
   };
+}
+
+/** True for a building whose centre lies inside one of the outlines. */
+export function isReplaced(b: Building, outlines: readonly FlatPoints[]): boolean {
+  const { x, z } = centroid(b.rings[0]!);
+  return outlines.some((ring) => isInside(ring, x, z));
 }
 
 /** Light on the ground: from the lamps, and from the windows of shops. */

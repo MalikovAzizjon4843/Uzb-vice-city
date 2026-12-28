@@ -218,6 +218,7 @@ export function createSky({ scene, renderer, city }: GameContext, materials: Wor
       light.position.set(day.x, day.y, day.z).multiplyScalar(isSun ? 1 : -1);
       light.position.y = Math.max(light.position.y, MIN_LIGHT_Y);
       light.position.normalize();
+      uniforms.uSun.value.copy(light.position);
       const height = Math.min(1, Math.abs(day.y + 0.02) / 0.25);
       const direct = (1 - smoothstep(0.2, 1, clouds)) * (1 - 0.75 * dust) * (1 - 0.8 * haze);
       light.intensity = (isSun ? 3.8 : 2) * height * direct;

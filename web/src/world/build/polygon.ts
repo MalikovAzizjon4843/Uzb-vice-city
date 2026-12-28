@@ -55,6 +55,17 @@ export function distanceToSegment(
   return { distance: Math.hypot(x - ax - dx * t, z - az - dz * t), t };
 }
 
+/** Whether a point lies inside a ring. */
+export function isInside(ring: FlatPoints, x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0; i < ring.length; i += 2) {
+    const j = (i + 2) % ring.length;
+    const az = ring[i + 1]!, bz = ring[j + 1]!;
+    if (az > z !== bz > z && x < ring[i]! + ((z - az) / (bz - az)) * (ring[j]! - ring[i]!)) inside = !inside;
+  }
+  return inside;
+}
+
 export function isConvex(ring: FlatPoints): boolean {
   const n = ring.length;
   for (let i = 0; i < n; i += 2) {
