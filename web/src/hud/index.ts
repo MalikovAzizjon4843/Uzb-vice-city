@@ -27,7 +27,7 @@ export function createHud(
   // The driving buttons appear at the first touch as well and take the bottom corners.
   window.addEventListener('touchstart', useTouchLayout, { signal: listeners.signal, passive: true, once: true });
 
-  const minimap = new Minimap(world.loadedBlocks, ctx.city.bounds);
+  const minimap = new Minimap(world.loadedBlocks, ctx.city.bounds, world.landmarks);
   const clock = element('span', 'hud-clock');
   const street = element('span', 'hud-street');
   const place = element('div', 'hud-place');

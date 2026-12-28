@@ -1,7 +1,8 @@
 import type { CityBounds } from '../contracts/city';
 import type { FlatPoints } from '../contracts/geo';
 import type { MapMarker, MapOverlay } from '../contracts/hud';
-import type { LoadedBlock } from '../contracts/world';
+import type { LandmarkIcon } from '../contracts/landmark';
+import type { Landmark, LoadedBlock } from '../contracts/world';
 import { RoadTiles } from './roadTiles';
 
 const MAX_PIXEL_RATIO = 2;
@@ -24,10 +25,12 @@ export class Minimap implements MapOverlay {
   readonly #tiles: RoadTiles;
   readonly #bounds: CityBounds;
   readonly #observer: ResizeObserver;
+  readonly #landmarks: readonly Landmark[];
   #route: FlatPoints | null = null;
   #markers: readonly MapMarker[] = [];
 
-  constructor(blocks: ReadonlyMap<string, LoadedBlock>, bounds: CityBounds) {
+  constructor(blocks: ReadonlyMap<string, LoadedBlock>, bounds: CityBounds, landmarks: readonly Landmark[]) {
+    this.#landmarks = landmarks;
     this.#tiles = new RoadTiles(blocks);
     this.#bounds = bounds;
     this.canvas.className = 'hud-map';
@@ -73,6 +76,11 @@ export class Minimap implements MapOverlay {
 
     ctx.setTransform(1, 0, 0, 1, half, half);
     drawNorth(ctx, heading, half);
+    // Below the markers, which matter more. Only those on the map: many on its edge would hide the target.
+    for (const place of this.#landmarks) {
+      const p = placeMarker(place, { x, z, heading, radius });
+      if (Math.hypot(place.x - x, place.z - z) < radius) drawLandmark(ctx, place.icon, p.x * half, p.y * half, half * MARKER_SIZE);
+    }
     for (const marker of this.#markers) {
       const p = placeMarker(marker, { x, z, heading, radius });
       if (marker.kind === 'racer') {
@@ -135,6 +143,32 @@ function drawMarker(ctx: CanvasRenderingContext2D, kind: 'person' | 'flag', x: n
   ctx.lineTo(x + r * 0.55, y - r * 0.25);
   ctx.lineTo(x - r * 0.24, y + r * 0.1);
   ctx.fill();
+}
+
+/** A small silhouette on a turquoise disc. */
+function drawLandmark(ctx: CanvasRenderingContext2D, icon: LandmarkIcon, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#0e7f8c';
+  ctx.fill();
+  ctx.lineWidth = r * 0.18;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  if (icon === 'dome') {
+    ctx.moveTo(x, y - r * 0.68);
+    ctx.quadraticCurveTo(x + r * 0.62, y - r * 0.2, x + r * 0.36, y + r * 0.12);
+    ctx.lineTo(x - r * 0.36, y + r * 0.12);
+    ctx.quadraticCurveTo(x - r * 0.62, y - r * 0.2, x, y - r * 0.68);
+    ctx.rect(x - r * 0.5, y + r * 0.2, r, r * 0.34);
+    ctx.fill();
+    return;
+  }
+  ctx.rect(x - r * 0.3, y - r * 0.6, r * 0.6, r * 1.15);
+  ctx.fill();
+  ctx.fillStyle = '#0e7f8c';
+  for (let row = 0; row < 3; row++) ctx.fillRect(x - r * 0.19, y + r * (-0.44 + row * 0.33), r * 0.38, r * 0.14);
 }
 
 function drawRacer(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, r: number): void {
