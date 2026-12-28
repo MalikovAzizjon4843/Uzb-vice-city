@@ -38,6 +38,18 @@ export interface WorldApi extends GameSystem {
   readonly darkness: number;
   /** A small picture of sky and street all around, for shiny things. The same object for the whole game. */
   readonly reflections: Texture;
+  /** The haze that web/src/picture lays over the finished scene on the Ultra level. Null on the others, where three.js does it. */
+  readonly air: Air | null;
+}
+
+export interface Air {
+  /** Haze begins and hides everything at these distances, metres. */
+  readonly near: number;
+  readonly far: number;
+  /** A little haze everywhere, per metre. */
+  readonly thin: number;
+  /** Its light all around, one row. It begins at +X and turns towards +Z. */
+  readonly ring: Texture;
 }
 
 export interface Landmark extends PlanePoint {

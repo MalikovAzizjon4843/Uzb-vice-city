@@ -167,6 +167,17 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   `core/quality.ts` writes it, from the menu or, on "auto", from the frame time: down within about 5 s when a picture
   takes longer than 22 ms, up after 9 s of smooth ones. A level that was too slow is not tried again for a minute, then two.
   "Auto" starts where it ended last time, but on phones always at "low": a phone that was cool yesterday may be warm now.
+  "Auto" never goes to Ultra, which loads more files. Only the player can choose it.
+- `quality.realistic` is true on Ultra only. Then light has no upper limit until the end of the frame:
+  - Materials of the world are `MeshStandardMaterial` instead of Lambert. Both come from the same shader text in
+    `world/materials.ts` and `world/landmarks/shader.ts`; what only Ultra has stands in `#ifdef STANDARD`.
+  - In a clear evening the sky is a photo (`world/realSky.ts`, `web/public/skies`), turned so that its sun stands where the
+    game's sun is. At other times it is the painted sky of the lower levels, turned into light. The same sky gives the light
+    from above, from the side of the sun, in reflections and in the haze.
+  - `web/src/picture` draws the frame: scene with 4 samples, occlusion, haze, glow, colours with tone mapping. The scene has
+    no fog of its own there. The passes read `WorldApi.air`, which is null on the lower levels. Something new that is
+    transparent and far away gets the haze of what is behind it.
+- `?time=18.2` keeps one hour of the day for the whole game.
 - World loads blocks within 900 m of the focus and frees them beyond 1100 m. Fog ends at `weather.visibility`,
   900 m at most, so nothing appears in the open. Cells of 256 m within 260 m of the focus show detailed buildings, the rest simple ones.
 - After `loadAround` that place stays loaded for 5 s even if the focus is elsewhere, so load first and then
@@ -210,7 +221,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   and light at night are painted by `tileAtlas.ts` and `shader.ts`, and only for the layers that the city uses.
 - Cornices, balconies, canopies, awnings and porticos are real geometry (`world/build/buildingTrim.ts`) in cells of 128 m
   within 90 m of the focus. Only the columns of porticos have colliders; they never stand on a carriageway.
-- World sets tone mapping (ACES) for everything lit. Sky, fog and other shaders of our own are painted in their final
+- World sets tone mapping (ACES) for everything lit. On Ultra the last pass does it. Sky, fog and other shaders of our own are painted in their final
   colours. A bright glow turns pale under it, so lamps use pure colours and little intensity.
 - `WorldApi.reflections` is a small cube picture of sky and street that shiny things mirror (`world/reflections.ts`). One of
   its faces is painted per frame, with a pause between rounds, and it costs one draw call in such a frame. It holds the sky
@@ -321,9 +332,11 @@ rules and draws nothing.
 
 | Budget | Limit | Checked by |
 | --- | --- | --- |
-| Draw calls per frame | 300 | debug panel |
-| Triangles per frame | 1 000 000 | debug panel |
+| Draw calls per frame | 300, on Ultra 600 | debug panel |
+| Triangles per frame | 1 000 000, on Ultra 2 500 000 | debug panel |
+| 1% low on Ultra | at least 60 FPS on the owner's RTX 4060 Ti | by hand |
 | First load, gzip | 10 MB: the app, the manifest and the nine largest blocks | build |
+| Files only for Ultra, gzip | 30 MB, loaded only when Ultra is chosen | build |
 
 Rapier's WebAssembly takes about 1.6 MB of the first load.
 
