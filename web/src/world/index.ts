@@ -18,6 +18,8 @@ import { LandmarkField } from './landmarks/landmarkField';
 import { loadManifest } from './loadManifest';
 import { createMaterials } from './materials';
 import { PropField } from './propField';
+import type { FloraBatch } from './build/flora';
+import type { Plants } from './plants';
 import { createPropGeometries } from './propGeometry';
 import { SkyReflections } from './reflections';
 import { RoadIndex } from './roadIndex';
@@ -36,6 +38,8 @@ interface Installed extends LoadedBlock {
   readonly surface: Uint8Array;
   readonly light: Uint8Array<ArrayBuffer>;
   readonly trees: readonly TreeCollider[];
+  /** Everything that may grow, for plants/. */
+  readonly flora: readonly FloraBatch[];
 }
 
 export const createWorld: CreateWorld = async (ctx) => {
@@ -59,6 +63,24 @@ export const createWorld: CreateWorld = async (ctx) => {
   let treeShare = quality.trees;
   const reflections = new SkyReflections(ctx.renderer);
   let realistic = false;
+  /** Of the Ultra level, once its files have arrived. */
+  let plants: Plants | null = null;
+  let plantsLoading = false, gone = false;
+  const showPlants = async (): Promise<void> => {
+    if (plantsLoading || plants) return;
+    plantsLoading = true;
+    try {
+      const make = await (await import('./plants')).Plants.load(scene, ctx.renderer, { ...materials.uniforms }, reflections.texture);
+      if (gone || !realistic) return;
+      plants = make();
+      for (const { view, bx, bz, flora } of streamer.views.values()) plants.field.add(view, { bx, bz }, flora);
+    } catch (error) {
+      // The trees of the lower levels stay. Choosing Ultra again tries once more.
+      console.warn('The plants did not load', error);
+    } finally {
+      plantsLoading = false;
+    }
+  };
   /** Everything that differs on the Ultra level. */
   const setRealistic = (next: boolean): void => {
     realistic = next;
@@ -67,6 +89,11 @@ export const createWorld: CreateWorld = async (ctx) => {
     reflections.real = sky.real;
     reflections.paint(sky.surroundings);
     materials.setRealistic(next, scene, reflections.texture);
+    if (next) void showPlants();
+    else {
+      plants?.dispose();
+      plants = null;
+    }
   };
   setRealistic(quality.realistic);
 
@@ -88,10 +115,12 @@ export const createWorld: CreateWorld = async (ctx) => {
       view.update(focus.x, focus.z);
       view.show();
       field.add(view, payload, payload.props);
+      const grows = [...payload.props, ...payload.flora];
+      plants?.field.add(view, payload, grows);
       materials.light.add(payload, streamer.views.values());
       done = true;
       const { bx, bz, roads, points, surface, light } = payload;
-      return { bx, bz, roads, points, view, colliders, index, surface, light, trees };
+      return { bx, bz, roads, points, view, colliders, index, surface, light, trees, flora: grows };
     } finally {
       if (!done) {
         view?.dispose();
@@ -106,10 +135,12 @@ export const createWorld: CreateWorld = async (ctx) => {
     install,
     remove(block) {
       field.remove(block.view);
+      plants?.field.remove(block.view);
       block.view.dispose();
       removeColliders(block.colliders);
     },
     changed() {
+      plants?.groundChanged();
       debug.set('Blocks', `${streamer.views.size} of ${manifest?.blocks.length ?? 0}`);
       for (const listener of [...listeners]) listener();
     },
@@ -173,7 +204,8 @@ export const createWorld: CreateWorld = async (ctx) => {
         treeShare = quality.trees;
         for (const { trees } of streamer.views.values()) thinTrees(trees, treeShare);
       }
-      field.update(ctx.camera, focus.x, focus.z, { trees: treeShare, distance: quality.propDistance, shadows: quality.propShadows });
+      field.update(ctx.camera, focus.x, focus.z, { trees: treeShare, distance: quality.propDistance, shadows: quality.propShadows, hideTrees: plants !== null });
+      plants?.update(frameDt, ctx.camera, weather, quality.propShadows);
       sky.setShadows(quality.shadowMap, quality.shadowRadius);
       if (debug.enabled) {
         const minutes = Math.floor(timeOfDay * 60);
@@ -187,6 +219,8 @@ export const createWorld: CreateWorld = async (ctx) => {
       reflections.dispose();
       sky.dispose();
       field.dispose();
+      gone = true;
+      plants?.dispose();
       famous.dispose();
       models.dispose();
       materials.dispose();

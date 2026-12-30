@@ -86,6 +86,8 @@ export interface PropDetail {
   /** Factor on every distance. */
   readonly distance: number;
   readonly shadows: boolean;
+  /** Trees are drawn by plants/ instead. */
+  readonly hideTrees: boolean;
 }
 
 /**
@@ -122,7 +124,7 @@ export class PropField {
   update(camera: Camera, x: number, z: number, detail: PropDetail): void {
     this.#frustum.setFromProjectionMatrix(this.#matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const shown: Cell['groups'][number][] = [], tiers: number[] = [];
-    let signature = this.#version * 31 + detail.trees * 1000 + (detail.shadows ? 7 : 0);
+    let signature = this.#version * 31 + detail.trees * 1000 + (detail.shadows ? 7 : 0) + (detail.hideTrees ? 13 : 0);
     let at = 0;
     for (const cells of this.#blocks.values()) {
       for (const cell of cells) {
@@ -136,7 +138,7 @@ export class PropField {
           let tier = 0;
           while (tier < reaches.length && distance > reaches[tier]! * detail.distance + (cell.tiers[i]! <= tier ? HYSTERESIS : 0)) tier++;
           cell.tiers[i] = tier;
-          if (!inView || tier === reaches.length) return;
+          if (!inView || tier === reaches.length || (detail.hideTrees && isTree(group.kind))) return;
           shown.push(group);
           tiers.push(tier);
           signature = (Math.imul(signature, 31) + at * 40 + i * 4 + tier) | 0;

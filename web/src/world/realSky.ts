@@ -160,7 +160,7 @@ void main() {
     const evening = smoothstep(-4, 1, height / DEG) * (1 - smoothstep(14, 22, height / DEG));
     const open = (1 - smoothstep(0.25, 0.65, state.clouds)) * (1 - smoothstep(0, 0.5, state.dust)) * (1 - state.haze);
     const share = this.#arrived * evening * open;
-    // Shadows are deeper than on the lower levels, because the sky is not the only thing that shapes them here.
+    // The light that comes from everywhere, without the sun.
     const level = (luminance(ambient.color) * ambient.intensity * (1 + (LOOK.sky - 1) * share)) / Math.PI;
     u['uExposure']!.value = state.exposure;
     u['uPhotoShare']!.value = share;

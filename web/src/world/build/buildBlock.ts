@@ -5,6 +5,7 @@ import { BLOCK_SIZE } from '../../contracts/units';
 import { Surface } from '../../contracts/world';
 import { addBuildingTrim } from './buildingTrim';
 import { ColliderWriter, addBuildingFar, addBuildingNear, isGrounded } from './buildings';
+import { buildFlora } from './flora';
 import { buildGround } from './ground';
 import type { Look } from './facades';
 import { hasShops, planLooks } from './facades';
@@ -69,6 +70,7 @@ export function buildBlock(map: BlockData, replaced: readonly FlatPoints[] = [])
     trims: trims.map((t) => t.finish()),
     kerbs: buildKerbs(block.roads, block.points),
     props,
+    flora: buildFlora(block, isOpen, medians, props),
     light: buildLight(block, looks, props),
     colliders: colliders.map((c) => c.finish()).filter((c) => c !== null),
     surface,

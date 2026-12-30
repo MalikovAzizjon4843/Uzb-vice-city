@@ -48,10 +48,13 @@ export interface WorldMaterials {
 /** Drawing order of the flat layers. Everything else has 0 and is drawn later. */
 export const RenderOrder = { Sky: -10, Plain: -9, Ground: -8, Asphalt: -7, Markings: -6.5, Contact: -4 } as const;
 
+/** Ground and roads are on it too, for the map of where grass grows (plants/grass.ts). */
+export const GRASS_LAYER = 5;
+
 /** How much brighter than its own colour the ground is under a lamp. */
 const LAMP_GAIN = '4.2';
 
-const COMMON = /* glsl */ `
+export const COMMON = /* glsl */ `
 uniform float uNight;
 uniform vec3 uSky;
 uniform float uWet;
@@ -520,7 +523,7 @@ const LIBRARY: Readonly<Record<keyof typeof INPUTS, string>> = {
 /** Texture level of the surroundings that a fully rough surface reads. They have 256 texels on a side on the Ultra level. */
 const ROUGH_LEVEL = 7;
 /** The same way as in vehicle/model/carMaterial.ts. */
-const MIRROR = /* glsl */ `
+export const MIRROR = /* glsl */ `
 uniform samplerCube uAround;
 vec3 aroundLight(vec3 view, vec3 normal, float rough) {
   // Rough surfaces see more of what is in front of them.

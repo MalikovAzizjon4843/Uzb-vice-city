@@ -1,5 +1,6 @@
 import type { BlockIndex } from '../../contracts/geo';
 import type { MapPoint, Road } from '../../contracts/block';
+import type { FloraBatch } from './flora';
 
 /** Everything the worker makes from one block file. Coordinates are block-local metres. */
 export interface BlockPayload extends BlockIndex {
@@ -19,6 +20,8 @@ export interface BlockPayload extends BlockIndex {
   readonly kerbs: readonly (MeshData | null)[];
   /** Everything that stands around except traffic lights, which the traffic module draws. */
   readonly props: readonly PropBatch[];
+  /** Bushes and flower beds, only for the Ultra level. */
+  readonly flora: readonly FloraBatch[];
   readonly colliders: readonly TrimeshData[];
   /** Surface of every square metre, SURFACE_SIZE per row. */
   readonly surface: Uint8Array<ArrayBuffer>;
@@ -100,6 +103,7 @@ export function transferables(p: BlockPayload): ArrayBuffer[] {
   for (const t of p.trims) mesh(t);
   for (const k of p.kerbs) mesh(k);
   for (const b of p.props) out.push(b.items.buffer, b.starts.buffer);
+  for (const b of p.flora) out.push(b.items.buffer);
   for (const c of p.colliders) out.push(c.vertices.buffer, c.indices.buffer);
   return out;
 }

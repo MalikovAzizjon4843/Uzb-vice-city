@@ -12,7 +12,7 @@ const ULTRA_LIMIT = 30 * 1024 * 1024;
 const FIRST_BLOCKS = 9;
 const dist = resolve(process.argv[2] ?? fileURLToPath(new URL('../dist/', import.meta.url)));
 const citiesDir = join(dist, 'cities');
-const ultraDir = join(dist, 'skies');
+const ultraDirs = ['skies', 'plants'].map((name) => join(dist, name));
 
 const files = (dir) =>
   statSync(dir, { throwIfNoEntry: false })
@@ -24,7 +24,7 @@ const gzipped = (file) => gzipSync(readFileSync(file)).length;
 const sum = (sizes) => sizes.reduce((a, b) => a + b, 0);
 const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 
-const app = sum(files(dist).filter((f) => !f.startsWith(citiesDir) && !f.startsWith(ultraDir)).map(gzipped));
+const app = sum(files(dist).filter((f) => !f.startsWith(citiesDir) && !ultraDirs.some((dir) => f.startsWith(dir))).map(gzipped));
 const totals = [['app', app]];
 if (statSync(citiesDir, { throwIfNoEntry: false })) {
   for (const city of readdirSync(citiesDir)) {
@@ -36,7 +36,7 @@ if (statSync(citiesDir, { throwIfNoEntry: false })) {
 }
 
 for (const [label, bytes] of totals) console.log(`First load, ${label}: ${mb(bytes)} of ${mb(LIMIT)}`);
-const ultra = sum(files(ultraDir).map(gzipped));
+const ultra = sum(ultraDirs.flatMap(files).map(gzipped));
 console.log(`More on the Ultra level: ${mb(ultra)} of ${mb(ULTRA_LIMIT)}`);
 if (totals.some(([, bytes]) => bytes > LIMIT)) {
   console.error('First load is over the budget.');

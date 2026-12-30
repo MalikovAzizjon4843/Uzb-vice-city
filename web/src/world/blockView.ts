@@ -5,7 +5,7 @@ import { BLOCK_SIZE } from '../contracts/units';
 import type { BlockPayload, MeshData } from './build/payload';
 import { CELLS, KERB_CELLS, TRIM_CELLS } from './build/payload';
 import type { WorldMaterials } from './materials';
-import { RenderOrder } from './materials';
+import { GRASS_LAYER, RenderOrder } from './materials';
 
 /** A cell is detailed closer than this... */
 export const DETAIL_DISTANCE = 260;
@@ -51,8 +51,8 @@ export class BlockView {
     const { materials } = resources;
     this.#group.position.set(this.#origin.x, 0, this.#origin.z);
 
-    this.#flat(payload.ground, materials.ground, RenderOrder.Ground);
-    this.#flat(payload.asphalt, materials.asphalt, RenderOrder.Asphalt);
+    this.#flat(payload.ground, materials.ground, RenderOrder.Ground)?.layers.enable(GRASS_LAYER);
+    this.#flat(payload.asphalt, materials.asphalt, RenderOrder.Asphalt)?.layers.enable(GRASS_LAYER);
     this.#flat(payload.markings, materials.asphalt, RenderOrder.Markings);
 
     const side = BLOCK_SIZE / CELLS;
@@ -106,9 +106,10 @@ export class BlockView {
     this.#group.clear();
   }
 
-  #flat(data: MeshData | null, material: Material, order: number): void {
+  #flat(data: MeshData | null, material: Material, order: number): Mesh | null {
     const mesh = this.#add(data, material);
     if (mesh) mesh.renderOrder = order;
+    return mesh;
   }
 
   #add(data: MeshData | null, material: Material): Mesh | null {
