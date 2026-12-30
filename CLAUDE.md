@@ -15,6 +15,7 @@ each other. Code, comments and commits are in English; text the player sees is i
   with the repository: `node server/maven.mjs <goals>` runs its wrapper on every system.
 - `npm run sandbox`: regenerate the test city after changing the block format or its generator.
 - `npm run sky -- file.hdr name`: make a sky for the Ultra level from a panorama. Needs ffmpeg.
+- `python tools/blender/plants.py --sheet picture.png`: make the plants of the Ultra level again. Needs `pip install bpy==4.5.18 pillow`.
 - `?time=18.2` keeps one hour of the day and `?weather=clear` one weather, for comparing pictures.
 
 ## Git

@@ -11,6 +11,9 @@ coverage/
 # Java
 server/target/
 
+# Python
+__pycache__/
+
 # Local settings
 .env
 .env.*
