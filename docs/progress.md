@@ -442,6 +442,26 @@ Low, medium and high look the same as before (what moves aside) and are as fast.
 Known gaps:
 
 - Bushes and flower beds have no colliders: cars drive through them.
+- Trunks of planes are up to 8 cm thicker or thinner than their colliders, which the lower levels share.
 - Far trees are about 5% lighter than close ones, and have no shade of their own.
 - The first colour of the player's car is orange-red by definition (`#c2410c`).
 - The plants were not looked at in the second city, in a storm or in dust.
+
+### Correction of the trees, 30 December 2026
+
+The goal for Ultra is now a drive of three minutes with the screen's 164 Hz as the limit: 1% low at least 90, no frame over 33 ms.
+The goal without a limit is dropped.
+
+Crowns are 4 to 7 clouds of leaves on limbs of their own, with sky between them; planes are 14 to 20 m high. Grass has the colour of
+the ground under it. More light of the sky at noon, and no haze then up to about 270 m.
+
+A bot drove the big circuit of the first city at 18:12, clear, with traffic, 1920x1080, RTX 4060 Ti:
+
+| Speed | FPS | 1% low | Longest frame |
+| --- | --- | --- | --- |
+| 50 km/h | 164.7 | 139.7 | 18.2 ms |
+| 50 km/h | 164.5 | 123.0 | 30.3 ms |
+| 80 km/h | 164.8 | 146.7 | 24.3 ms |
+
+A fourth drive does not count: the browser window was hidden during it. At most 1.68 million triangles and 259 draw calls at 25
+places in four directions.
