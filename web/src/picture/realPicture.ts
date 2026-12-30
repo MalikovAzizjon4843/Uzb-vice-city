@@ -1,6 +1,6 @@
 import type { IUniform, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three';
 import {
-  AdditiveBlending, DepthTexture, GLSL3, HalfFloatType, LinearFilter, Matrix3, NearestFilter, NoBlending, RGFormat, RawShaderMaterial, ShaderChunk, UnsignedIntType, Vector2, Vector3,
+  AdditiveBlending, DepthTexture, GLSL3, HalfFloatType, LinearFilter, Matrix3, NearestFilter, NoBlending, RGFormat, RawShaderMaterial, UnsignedIntType, Vector2, Vector3,
   Vector4, WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -41,7 +41,7 @@ export class RealPicture {
   readonly #compose: RawShaderMaterial;
   readonly #down: RawShaderMaterial;
   readonly #up: RawShaderMaterial;
-  readonly #finish: RawShaderMaterial;
+  readonly finish: RawShaderMaterial;
 
   constructor(renderer: WebGLRenderer) {
     this.#renderer = renderer;
@@ -65,8 +65,8 @@ export class RealPicture {
     this.#down = pass(BLOOM_DOWN, { uFrom: { value: null }, uFirst: { value: false } });
     this.#up = pass(BLOOM_UP, { uFrom: { value: null } });
     this.#up.blending = AdditiveBlending;
-    this.#finish = pass(FINISH(ShaderChunk.tonemapping_pars_fragment), {
-      uLight: { value: this.#lit.texture }, uGlow: { value: this.#glow[0]!.texture }, uGlowShare: { value: 0 }, toneMappingExposure: { value: 1 },
+    this.finish = pass(FINISH, {
+      uLight: { value: this.#lit.texture }, uGlow: { value: this.#glow[0]!.texture }, uGlowShare: { value: 0 }, uExposure: { value: 1 },
       ...grade(),
     });
   }
@@ -100,10 +100,10 @@ export class RealPicture {
     });
     if (effects.glow > 0) measure('Bloom', () => this.#drawGlow());
     measure('Grade', () => {
-      const u = this.#finish.uniforms;
+      const u = this.finish.uniforms;
       u['uGlowShare']!.value = effects.glow;
-      u['toneMappingExposure']!.value = renderer.toneMappingExposure;
-      this.#draw(this.#finish, null);
+      u['uExposure']!.value = renderer.toneMappingExposure;
+      this.#draw(this.finish, null);
     });
     renderer.autoClear = clears;
   }
@@ -111,7 +111,7 @@ export class RealPicture {
   dispose(): void {
     for (const t of [this.#scene, this.#lit, this.#open, this.#openSoft, ...this.#glow]) t.dispose();
     this.#scene.depthTexture?.dispose();
-    for (const m of [this.#occlusion, this.#blur, this.#compose, this.#down, this.#up, this.#finish]) m.dispose();
+    for (const m of [this.#occlusion, this.#blur, this.#compose, this.#down, this.#up, this.finish]) m.dispose();
     this.#quad.dispose();
   }
 
@@ -158,10 +158,10 @@ function pass(fragmentShader: string, uniforms: Record<string, IUniform>): RawSh
 /** Colours of the finished picture. A first setting by eye: warm lights, shadows a little cool. */
 function grade(): Record<string, IUniform> {
   return {
-    uGain: { value: new Vector3(0.84, 0.8, 0.74) },
-    uLift: { value: new Vector3(0, 0.002, 0.008) },
-    uGamma: { value: new Vector3(1.04, 1.05, 1.04) },
-    uSaturation: { value: 1.02 },
+    uGain: { value: new Vector3(1, 0.985, 0.955) },
+    uLift: { value: new Vector3(0, 0.001, 0.003) },
+    uGamma: { value: new Vector3(1, 1, 1) },
+    uSaturation: { value: 1 },
     uVignette: { value: 0.28 },
   };
 }

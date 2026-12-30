@@ -1,4 +1,4 @@
-import type { Object3D } from 'three';
+import type { Color, Object3D } from 'three';
 import { DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, Quaternion, SpotLight, Vector3 } from 'three';
 import { ContactShadows } from '../world/contactShadow';
 import type { Car } from './cars';
@@ -24,6 +24,8 @@ export interface CarPose {
   readonly pitch: number;
   readonly roll: number;
   readonly heave: number;
+  /** On the Ultra level, see `deepened`. */
+  readonly deepPaint?: boolean;
 }
 
 export interface CarModel {
@@ -88,7 +90,12 @@ export function createCarModel(car: Car, { paint, reflections, own = true }: Car
   const rotation = new Quaternion();
   const spin = new Quaternion();
   const position = new Vector3();
-  const setPaint = (color: number): void => void skin.paint.set(color);
+  let painted = paint, deep = false;
+  const setPaint = (color: number): void => {
+    painted = color;
+    skin.paint.set(color);
+    if (deep) deepened(skin.paint);
+  };
   setPaint(paint);
 
   return {
@@ -96,6 +103,10 @@ export function createCarModel(car: Car, { paint, reflections, own = true }: Car
     body,
     setPaint,
     apply(pose) {
+      if (deep !== Boolean(pose.deepPaint)) {
+        deep = Boolean(pose.deepPaint);
+        setPaint(painted);
+      }
       body.rotation.set(pose.pitch, 0, pose.roll);
       body.position.y = pose.heave;
       pose.wheels.forEach((w, i) => {
@@ -127,6 +138,15 @@ export function createCarModel(car: Car, { paint, reflections, own = true }: Car
       contact.dispose();
     },
   };
+}
+
+/**
+ * The tone mapping of the lower levels shows paint darker in its weaker channels: an orange looks red. Ultra shows colours as
+ * they are, so there the paint itself is changed, and the car has the colour that the player knows from the garage.
+ */
+function deepened(paint: Color): void {
+  const most = Math.max(paint.r, paint.g, paint.b, 1e-4);
+  paint.setRGB(...(paint.toArray().map((v) => most * (v / most) ** 1.3) as [number, number, number]));
 }
 
 /** The rear wheels are drawn this much farther out than the physics has them, so that they show from behind. Metres. */

@@ -525,7 +525,9 @@ uniform samplerCube uAround;
 vec3 aroundLight(vec3 view, vec3 normal, float rough) {
   // Rough surfaces see more of what is in front of them.
   vec3 away = normalize(mix(reflect(-view, normal), normal, rough * rough * rough * rough));
-  return textureLod(uAround, normalize((vec4(away, 0.0) * viewMatrix).xyz), sqrt(rough) * ${ROUGH_LEVEL.toFixed(1)} - 0.4).rgb;
+  vec3 light = textureLod(uAround, normalize((vec4(away, 0.0) * viewMatrix).xyz), sqrt(rough) * ${ROUGH_LEVEL.toFixed(1)} - 0.4).rgb;
+  // The eye takes most of the blue of the sky out of a dull surface, or roads in the shade would look like water.
+  return mix(light, vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), 0.75 * smoothstep(0.2, 0.7, rough));
 }`;
 
 /** `realistic` is the physical one. The fragment then also sets `rough` and `metal` and leaves painted reflections out. */

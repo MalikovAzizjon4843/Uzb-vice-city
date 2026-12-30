@@ -13,12 +13,19 @@ const DEG = Math.PI / 180;
 const RING = 64;
 /** Seconds in which a photo that has just arrived takes the place of the painted sky. */
 const FADE_IN = 1.5;
-/** Strength of the sun at noon and at sunset. The eye gets used to the evening, so its sun is not weaker. */
-const SUN = { noon: 5.4, evening: 12 };
-/** How much of red, green and blue one thickness of the air takes away. */
-const AIR_TAKES = [0.05, 0.125, 0.275] as const;
-/** Share of the light on the ground that comes back up from it. */
-const GROUND_BACK = 0.24;
+/** What gives the evening its look. */
+export const LOOK = {
+  /** Strength of the sun at noon and at sunset. The eye gets used to the evening, so its sun is not weaker. */
+  noon: 5.4, evening: 11,
+  /** How much of red, green and blue one thickness of the air takes away. */
+  airTakes: [0.05, 0.09, 0.15] as [number, number, number],
+  /** Light of the photographed sky, compared with that of the painted one. */
+  sky: 1,
+  /** Colour of that light: 1 as in the photo, 0 grey. The eye takes the blue out of a shade that fills half of what it sees. */
+  skyColor: 0.3,
+  /** Share of the light on the ground that comes back up from it. */
+  back: 0.24,
+};
 /** What fogs the view a little at any distance, per metre. By day the bright horizon would wash the city out. */
 const THIN_HAZE = { noon: 0.00016, evening: 0.00055 };
 
@@ -154,17 +161,17 @@ void main() {
     const open = (1 - smoothstep(0.25, 0.65, state.clouds)) * (1 - smoothstep(0, 0.5, state.dust)) * (1 - state.haze);
     const share = this.#arrived * evening * open;
     // Shadows are deeper than on the lower levels, because the sky is not the only thing that shapes them here.
-    const level = (luminance(ambient.color) * ambient.intensity * (1 - 0.32 * share)) / Math.PI;
+    const level = (luminance(ambient.color) * ambient.intensity * (1 + (LOOK.sky - 1) * share)) / Math.PI;
     u['uExposure']!.value = state.exposure;
     u['uPhotoShare']!.value = share;
     u['uPhotoLevel']!.value = (this.#photo?.facts.scale ?? 1) * level;
 
     if (state.sun.y > -0.02) {
       const thickness = 1 / (Math.max(0, Math.sin(height)) + 0.15 * (Math.max(0, height / DEG) + 3.885) ** -1.253);
-      const [r, g, b] = AIR_TAKES.map((t) => Math.exp(-t * thickness)) as [number, number, number];
+      const [r, g, b] = LOOK.airTakes.map((t) => Math.exp(-t * thickness)) as [number, number, number];
       const rising = smoothstep(-0.02, 0.05, state.sun.y);
       sun.color.setRGB(r, g, b);
-      sun.intensity = (SUN.noon + (SUN.evening - SUN.noon) * state.glow) * state.direct * rising;
+      sun.intensity = (LOOK.noon + (LOOK.evening - LOOK.noon) * state.glow) * state.direct * rising;
       u['uDisc']!.value.copy(sun.color).multiplyScalar(state.direct * rising);
     } else {
       u['uDisc']!.value.set(0);
@@ -180,9 +187,9 @@ void main() {
       u['uPhotoSun']!.value.set(shown * DEG, (shown - facts.sun.elevation) * DEG);
     }
     if (facts && this.#lit && share > 0) {
-      const [top, towards, away] = this.#lit;
-      const back = GROUND_BACK * Math.max(0, state.sun.y) * sun.intensity;
-      const wall = (c: number): number => ((towards[c]! + away[c]!) / 2) * level + 0.5 * (GROUND_BACK * top[c]! * level + back * sun.color.toArray()[c]!);
+      const [top, towards, away] = this.#lit.map((l) => paler(l, LOOK.skyColor)) as [Three, Three, Three];
+      const back = LOOK.back * Math.max(0, state.sun.y) * sun.intensity;
+      const wall = (c: number): number => ((towards[c]! + away[c]!) / 2) * level + 0.5 * (LOOK.back * top[c]! * level + back * sun.color.toArray()[c]!);
       // Its own colour times its intensity is the light, so the intensity becomes 1.
       ambient.color.multiplyScalar(ambient.intensity * (1 - share)).add(this.#a.setRGB(top[0]!, top[1]!, top[2]!).multiplyScalar(level * share));
       // A hemisphere light gives a wall the mean of both colours.
@@ -233,5 +240,10 @@ void main() {
   }
 }
 
+/** The same brightness with less colour. */
+function paler([r, g, b]: Three, color: number): Three {
+  const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return [grey + (r - grey) * color, grey + (g - grey) * color, grey + (b - grey) * color];
+}
 const luminance = (c: Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 

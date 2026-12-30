@@ -4,19 +4,14 @@ import { QUALITY_LEVELS } from '../src/contracts/quality';
 import { BUDGETS } from '../src/debug/budget';
 import { AutoQuality } from '../src/core/quality';
 import { lightOn } from '../src/world/skyPhoto';
-import { toLight } from '../src/world/toneCurve';
-
-/** The tone mapping of three.js, for one grey. */
-function aces(light: number, exposure: number): number {
-  const v = (light * exposure) / 0.6;
-  return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-}
+import { toLight, toShown } from '../src/world/toneCurve';
 
 describe('light of the Ultra level', () => {
   it('turns painted colours into the light that tone mapping turns back', () => {
-    for (const shown of [0.05, 0.2, 0.5, 0.8]) {
-      const light = toLight(new Color(), new Color().setRGB(shown, shown, shown), 1.2);
-      expect(aces(light.g, 1.2)).toBeCloseTo(shown, 1);
+    for (const shown of [[0.05, 0.05, 0.05], [0.8, 0.8, 0.8], [0.05, 0.22, 0.55], [0.75, 0.32, 0.14]] as const) {
+      const light = toLight(new Color(), new Color().fromArray(shown), 1.2);
+      const back = toShown(new Color(), light, 1.2);
+      back.toArray().forEach((v, i) => expect(Math.abs(v - shown[i]!)).toBeLessThan(0.02));
     }
   });
 

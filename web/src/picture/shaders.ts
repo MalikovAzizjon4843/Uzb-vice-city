@@ -1,3 +1,5 @@
+import { TO_SHOWN } from '../world/toneCurve';
+
 /** Every pass is one triangle over the whole picture. */
 export const FULL = /* glsl */ `
 out vec2 vUv;
@@ -180,7 +182,7 @@ void main() {
 }`;
 
 /** Glow, colours, tone mapping. The only pass that draws on the screen. */
-export const FINISH = (toneMapping: string): string => /* glsl */ `
+export const FINISH = /* glsl */ `
 precision highp float;
 uniform sampler2D uLight;
 uniform sampler2D uGlow;
@@ -190,15 +192,16 @@ uniform vec3 uLift;
 uniform vec3 uGamma;
 uniform float uSaturation;
 uniform float uVignette;
+uniform float uExposure;
 in vec2 vUv;
 out vec4 result;
-${toneMapping}
+${TO_SHOWN}
 void main() {
   vec3 light = texelFetch(uLight, ivec2(gl_FragCoord.xy), 0).rgb;
   if (uGlowShare > 0.0) light = mix(light, textureLod(uGlow, vUv, 0.0).rgb, uGlowShare);
   vec2 off = vUv - 0.5;
   light *= 1.0 - uVignette * smoothstep(0.1, 0.55, dot(off, off));
-  vec3 c = ACESFilmicToneMapping(light * uGain);
+  vec3 c = toShown(light * uGain, uExposure);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   c = pow(clamp(c * (1.0 - uLift) + uLift, 0.0, 1.0), uGamma);
   c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation);

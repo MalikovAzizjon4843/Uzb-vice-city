@@ -65,6 +65,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
     pitch: 0,
     roll: 0,
     heave: 0,
+    deepPaint: false,
   };
   const motion = new BodyMotion();
   const signal = new TurnSignal();
@@ -112,6 +113,7 @@ export const createVehicle: CreateVehicle = async (ctx, { world, spawn, carId })
     pose.pitch = motion.pitch;
     pose.roll = motion.roll;
     pose.heave = motion.heave;
+    pose.deepPaint = ctx.quality.realistic;
     pose.lights = world.darkness > LIGHTS_DARKNESS || ctx.weather.visibility < LIGHTS_VISIBILITY;
     model.root.position.copy(state.position);
     model.root.quaternion.copy(state.quaternion);
