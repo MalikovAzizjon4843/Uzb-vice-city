@@ -420,3 +420,28 @@ Not checked yet:
 
 - The cost of the physical materials and of the larger shadow map by themselves: the differences were smaller than the noise.
 - Ultra in the second city, in a race with ten cars, in a storm, fog and dust, and on another graphics card.
+
+## Stage 10, point 1 again and point 2: shade, plants
+
+Done: lighter, nearly grey shade; AgX instead of ACES on Ultra; the HUD no longer makes the picture wait. Planes (4 models),
+elms, spruces, poplars, bushes (3 each) and flower beds (2) made with Blender by code. Leaf cards with normals that point out of the
+crown, light through leaves, wind, three levels of detail with a gradual change, grass, bushes and flowers beside roads.
+
+Measured on 30 December 2026 on the owner's computer, RTX 4060 Ti, 1920x1080, 18:12, clear, with traffic:
+
+- The plants cost 1.4 to 1.8 ms of the graphics card: simple trees with all shadows 0.7 to 1.0, close trees 0.2 to 0.5, grass 0.2, far
+  trees 0.1 to 0.2.
+- With the screen's 164 Hz as the limit: 163 to 165 FPS, 1% low 108 to 155 in four of five drives and 79 in one, worst frame 12 to 18 ms.
+- Without a limit: 188 to 199 FPS, 1% low 26 to 59. The goal of 100 is not met there. Before the plants it was 83 to 101.
+  Every 30th frame waits 15 to 20 ms for the browser to take pictures the screen cannot show, and once or twice in 16 s a frame
+  takes 40 to 180 ms. No single draw call, shader or upload was found that explains the latter.
+- At most 260 draw calls and 2.16 million triangles at 25 places in four directions. Ultra loads 4.15 MB more.
+
+Low, medium and high look the same as before (what moves aside) and are as fast. Changing the level leaves no buffers behind.
+
+Known gaps:
+
+- Bushes and flower beds have no colliders: cars drive through them.
+- Far trees are about 5% lighter than close ones, and have no shade of their own.
+- The first colour of the player's car is orange-red by definition (`#c2410c`).
+- The plants were not looked at in the second city, in a storm or in dust.
