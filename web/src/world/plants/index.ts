@@ -36,6 +36,15 @@ export class Plants {
     this.#grass.update(camera);
   }
 
+  /** Runs `draw` with every tree as a photo and without grass, for pictures in which nobody looks closely. */
+  asPhotos(draw: () => void): void {
+    this.#uniforms.uOnlyPhotos.value = true;
+    this.#grass.visible = this.field.modelsVisible = false;
+    draw();
+    this.#grass.visible = this.field.modelsVisible = true;
+    this.#uniforms.uOnlyPhotos.value = false;
+  }
+
   /** Blocks came or went, and the ground around the camera may look different. */
   groundChanged(): void {
     this.#grass.groundChanged();

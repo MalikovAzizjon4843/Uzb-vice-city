@@ -144,6 +144,11 @@ export class PlantField {
     if (this.#blocks.delete(owner)) this.#blocksChanged = true;
   }
 
+  /** Everything but the photos. */
+  set modelsVisible(visible: boolean) {
+    for (const { mesh } of [...this.#near.values(), ...this.#middle.values()]) mesh.visible = visible && mesh.count > 0;
+  }
+
   update(camera: Camera, shadows: boolean): void {
     const { x, z } = this.#uniforms.uEye.value;
     this.#frustum.setFromProjectionMatrix(this.#matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

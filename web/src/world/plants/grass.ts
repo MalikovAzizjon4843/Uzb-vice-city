@@ -130,6 +130,10 @@ vNormal = normalize((viewMatrix * vec4(flatPlace.x * 0.6, 1.0, flatPlace.y * 0.6
     this.#stale = true;
   }
 
+  set visible(visible: boolean) {
+    this.#mesh.visible = visible;
+  }
+
   update(camera: Camera): void {
     const eye = camera.matrixWorld.elements;
     const x = eye[12]!, z = eye[14]!;

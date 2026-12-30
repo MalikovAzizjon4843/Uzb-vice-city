@@ -1,11 +1,13 @@
-import type { IUniform, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three';
+import type { IUniform, PerspectiveCamera, RawShaderMaterial, Scene, Texture, WebGLRenderer } from 'three';
 import {
-  AdditiveBlending, DepthTexture, GLSL3, HalfFloatType, LinearFilter, Matrix3, NearestFilter, NoBlending, RGFormat, RawShaderMaterial, UnsignedIntType, Vector2, Vector3,
+  AdditiveBlending, DepthTexture, HalfFloatType, LinearFilter, Matrix3, NearestFilter, RGFormat, UnsignedIntType, Vector2, Vector3,
   Vector4, WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import type { Air } from '../contracts/world';
-import { BLOOM_DOWN, BLOOM_UP, COMPOSE, FINISH, FULL, OCCLUSION, OCCLUSION_BLUR } from './shaders';
+import type { WorldApi } from '../contracts/world';
+import { pass } from './pass';
+import { BLOOM_DOWN, BLOOM_UP, COMPOSE, FINISH, OCCLUSION, OCCLUSION_BLUR } from './shaders';
+import { WetMirror } from './wetMirror';
 
 /** Samples for smooth edges. */
 const SAMPLES = 4;
@@ -31,6 +33,7 @@ export class RealPicture {
   readonly #renderer: WebGLRenderer;
   readonly #size = new Vector2();
   readonly #quad = new FullScreenQuad();
+  readonly #mirror: WetMirror;
   readonly #scene: WebGLRenderTarget;
   readonly #lit: WebGLRenderTarget;
   readonly #open: WebGLRenderTarget;
@@ -45,6 +48,7 @@ export class RealPicture {
 
   constructor(renderer: WebGLRenderer) {
     this.#renderer = renderer;
+    this.#mirror = new WetMirror(renderer);
     const light = { type: HalfFloatType, depthBuffer: false } as const;
     const depth = new DepthTexture(1, 1, UnsignedIntType);
     depth.minFilter = depth.magFilter = NearestFilter;
@@ -60,7 +64,7 @@ export class RealPicture {
     this.#blur = pass(OCCLUSION_BLUR, { uOpen: { value: this.#open.texture } });
     this.#compose = pass(COMPOSE, {
       uDepth: from, uView: view, uScene: { value: this.#scene.texture }, uOpen: { value: this.#openSoft.texture }, uRing: { value: null },
-      uTurn: { value: new Matrix3() }, uHaze: { value: new Vector3() }, uOcclusion: { value: 0 },
+      uTurn: { value: new Matrix3() }, uHaze: { value: new Vector3() }, uOcclusion: { value: 0 }, uLamps: { value: 0 },
     });
     this.#down = pass(BLOOM_DOWN, { uFrom: { value: null }, uFirst: { value: false } });
     this.#up = pass(BLOOM_UP, { uFrom: { value: null } });
@@ -71,11 +75,12 @@ export class RealPicture {
     });
   }
 
-  render(scene: Scene, camera: PerspectiveCamera, air: Air | null, measure: Measure): void {
+  render(scene: Scene, camera: PerspectiveCamera, { air, wetGround }: Pick<WorldApi, 'air' | 'wetGround'>, measure: Measure): void {
     const renderer = this.#renderer;
     const { effects } = this;
     this.#fit();
     const clears = renderer.autoClear;
+    if (wetGround) measure('Mirror', () => this.#mirror.render(scene, camera, air, wetGround));
     measure('Scene', () => {
       renderer.setRenderTarget(this.#scene);
       renderer.render(scene, camera);
@@ -109,6 +114,7 @@ export class RealPicture {
   }
 
   dispose(): void {
+    this.#mirror.dispose();
     for (const t of [this.#scene, this.#lit, this.#open, this.#openSoft, ...this.#glow]) t.dispose();
     this.#scene.depthTexture?.dispose();
     for (const m of [this.#occlusion, this.#blur, this.#compose, this.#down, this.#up, this.finish]) m.dispose();
@@ -146,13 +152,6 @@ export class RealPicture {
     this.#quad.material = material;
     this.#quad.render(this.#renderer);
   }
-}
-
-function pass(fragmentShader: string, uniforms: Record<string, IUniform>): RawShaderMaterial {
-  return new RawShaderMaterial({
-    glslVersion: GLSL3, uniforms, fragmentShader, vertexShader: `in vec3 position;\nin vec2 uv;\n${FULL}`,
-    depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false,
-  });
 }
 
 /** Colours of the finished picture. A first setting by eye: warm lights, shadows a little cool. */

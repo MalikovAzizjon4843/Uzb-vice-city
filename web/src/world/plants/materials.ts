@@ -16,12 +16,14 @@ export interface PlantUniforms {
   readonly uTime: IUniform<number>;
   /** How much light shines through leaves. */
   readonly uThrough: IUniform<number>;
+  /** Every plant is a photo, however close. */
+  readonly uOnlyPhotos: IUniform<boolean>;
 }
 
 export function plantUniforms(world: Record<string, IUniform>, around: Texture): PlantUniforms {
   return {
     uNight: world['uNight']!, uSky: world['uSky']!, uWet: world['uWet']!, uSun: world['uSun']! as IUniform<Vector3>, uAround: { value: around },
-    uEye: { value: new Vector3() }, uWind: { value: new Vector2(0.4, 0.2) }, uTime: { value: 0 }, uThrough: { value: 1 },
+    uEye: { value: new Vector3() }, uWind: { value: new Vector2(0.4, 0.2) }, uTime: { value: 0 }, uThrough: { value: 1 }, uOnlyPhotos: { value: false },
   };
 }
 

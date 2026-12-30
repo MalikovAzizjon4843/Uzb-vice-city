@@ -2,7 +2,7 @@ import type { Collider } from '@dimforge/rapier3d-compat';
 import { blockIndexAt, blockOrigin, createProjection } from '../contracts/geo';
 import type { ManifestBlock } from '../contracts/manifest';
 import { blockUrl } from '../contracts/manifest';
-import type { CreateWorld, LoadedBlock, RoadHit } from '../contracts/world';
+import type { CreateWorld, LoadedBlock, RoadHit, WetGround } from '../contracts/world';
 import { Surface, blockKey } from '../contracts/world';
 import type { TreeCollider } from './blockColliders';
 import { addColliders, thinTrees } from './blockColliders';
@@ -88,7 +88,7 @@ export const createWorld: CreateWorld = async (ctx) => {
     sky.setConditions(timeOfDay, weather);
     reflections.real = sky.real;
     reflections.paint(sky.surroundings);
-    materials.setRealistic(next, scene, reflections.texture);
+    materials.setRealistic(next, scene, ctx.renderer, reflections.texture);
     if (next) void showPlants();
     else {
       plants?.dispose();
@@ -96,6 +96,17 @@ export const createWorld: CreateWorld = async (ctx) => {
     }
   };
   setRealistic(quality.realistic);
+
+  const wetGround: WetGround = {
+    get wetness() {
+      return weather.wetness;
+    },
+    get darkness() {
+      return sky.darkness;
+    },
+    whileMirrored: (draw) => (plants ? plants.asPhotos(draw) : draw()),
+    mirror: (picture, screen, share) => materials.setMirror(picture, screen, share),
+  };
 
   const removeColliders = (colliders: readonly Collider[]): void => {
     for (const c of colliders) physics.removeCollider(c, false);
@@ -192,11 +203,18 @@ export const createWorld: CreateWorld = async (ctx) => {
     get air() {
       return sky.real?.air ?? null;
     },
+    get roadPaint() {
+      return realistic ? materials.asphalt : null;
+    },
+    get wetGround() {
+      return realistic ? wetGround : null;
+    },
     update(frameDt) {
       if (realistic !== quality.realistic) setRealistic(quality.realistic);
       timeOfDay = wrapHours(timeOfDay + frameDt / SECONDS_PER_HOUR);
       sky.setConditions(timeOfDay, weather);
       reflections.update(frameDt, sky.surroundings);
+      materials.uniforms.uTime.value = (materials.uniforms.uTime.value + frameDt) % 600;
       streamer.pump(INSTALL_BUDGET_MS);
       for (const { view } of streamer.views.values()) view.update(focus.x, focus.z);
       famous.update(focus.x, focus.z);

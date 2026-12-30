@@ -1,3 +1,4 @@
+import { REAL_LANDMARK } from '../surface/shaders';
 import { LAYER_SIZE, Layer, SCREEN_DEPTH } from './layers';
 
 const size = (layer: Layer): string => `vec2(${LAYER_SIZE[layer].map((v) => v.toFixed(2)).join(', ')})`;
@@ -68,6 +69,7 @@ diffuseColor.rgb = mix(color, vec3(0.16, 0.17, 0.18), glass);
 rough = mix(mix(0.82, 0.22, glaze), 0.05 + 0.08 * pick, glass);
 metal = 0.75 * glass * open;
 normal = normalize(normal + (viewMatrix * vec4(hash(bay + 3.0) - 0.5, hash(bay + 5.0) - 0.5, hash(bay + 9.0) - 0.5, 0.0)).xyz * 0.025 * glass);
+${REAL_LANDMARK}
 #else
 diffuseColor.rgb = mix(color, pane, glass);
 #endif

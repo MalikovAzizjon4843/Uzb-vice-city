@@ -111,6 +111,8 @@ uniform mat3 uTurn;
 /** Near, far and thin haze, see Air in contracts/world.ts. */
 uniform vec3 uHaze;
 uniform float uOcclusion;
+/** How much brighter lamps are than they are drawn. Only a mirror needs to know, because it spreads them. */
+uniform float uLamps;
 in vec2 vUv;
 out vec4 result;
 void main() {
@@ -136,6 +138,11 @@ void main() {
       // Only the light of the sky is taken away. What is bright is lit by the sun or shines itself.
       float strong = smoothstep(0.35, 1.6, max(light.r, max(light.g, light.b)));
       light *= mix(1.0, open, uOcclusion * (1.0 - 0.75 * strong));
+    }
+    if (uLamps > 0.0) {
+      // Red ones look darker than they are.
+      float most = max(light.r, max(light.g, light.b)), least = min(light.r, min(light.g, light.b));
+      light *= 1.0 + uLamps * smoothstep(0.8, 1.7, most + 0.35 * (most - least) * step(2.0 * light.g, light.r));
     }
     vec3 place = placeOf(vUv, away);
     float far = length(place);

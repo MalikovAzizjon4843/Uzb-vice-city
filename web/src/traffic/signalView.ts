@@ -1,12 +1,13 @@
 import type { Collider, World } from '@dimforge/rapier3d-compat';
-import type { BufferGeometry, Scene } from 'three';
+import type { BufferGeometry, Material, Scene } from 'three';
 import {
-  DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, PlaneGeometry, Quaternion, Vector3,
+  DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, PlaneGeometry, Quaternion, Vector3,
 } from 'three';
 import type { Rapier } from '../contracts/game';
 import { CollisionGroup, collisionGroups } from '../contracts/game';
 import { headingOf, headingToYaw } from '../contracts/geo';
 import type { WorldApi } from '../contracts/world';
+import { PAINT_CODE } from '../contracts/world';
 import type { Crosswalk } from './walkPaths';
 import type { Arm, RoadGraph } from './roadGraph';
 import { hasTraffic, lanesIn } from './roadGraph';
@@ -69,7 +70,7 @@ export class SignalView {
   /** Simple poles, then poles with an arm. */
   readonly #meshes: readonly InstancedMesh[];
   readonly #lamps: readonly InstancedBufferAttribute[];
-  readonly #stripes: InstancedMesh;
+  readonly #stripes: InstancedMesh<PlaneGeometry, Material>;
   readonly #shown: Pole[][] = [[], []];
   #colliders: Collider[] = [];
   #at: { x: number; z: number; version: number } | null = null;
@@ -93,7 +94,7 @@ export class SignalView {
     this.#paint = new MeshLambertMaterial({ color: 0xcfcfc8, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false });
     // Opaque objects are drawn first in three.js, so a transparent one would end up on top of cars.
     this.#paint.transparent = false;
-    this.#stripes = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.#paint, MAX_STRIPES);
+    this.#stripes = new InstancedMesh<PlaneGeometry, Material>(paintSquare(), this.#paint, MAX_STRIPES);
     this.#stripes.renderOrder = PAINT_ORDER;
     this.#stripes.receiveShadow = true;
     this.#stripes.frustumCulled = false;
@@ -106,6 +107,7 @@ export class SignalView {
       this.#at = { x, z, version: graph.version };
       this.#place(graph, crosswalks, x, z);
     }
+    this.#stripes.material = this.#world.roadPaint ?? this.#paint;
     this.#shown.forEach((poles, k) => {
       const lamps = this.#lamps[k]!;
       poles.forEach(({ approach }, i) => {
@@ -213,6 +215,14 @@ export class SignalView {
     for (const c of this.#colliders) this.#physics.removeCollider(c, false);
     this.#colliders = [];
   }
+}
+
+function paintSquare(): PlaneGeometry {
+  const square = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), at = square.getAttribute('position');
+  const four = (each: (i: number) => number[]): Float32BufferAttribute => new Float32BufferAttribute([0, 1, 2, 3].flatMap(each), 4);
+  square.setAttribute('color', four(() => [1, 1, 1, 1]));
+  square.setAttribute('detail', four((i) => [at.getX(i), 0, 0, PAINT_CODE]));
+  return square;
 }
 
 function lampMaterial(): MeshLambertMaterial {

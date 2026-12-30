@@ -177,6 +177,7 @@ export const FAR_VERTEX_HEAD = /* glsl */ `
 attribute vec4 root;
 attribute vec2 look;
 uniform vec4 uBoxes[ROWS];
+uniform bool uOnlyPhotos;
 uniform vec3 uEye;
 uniform vec3 uSun;
 varying vec3 vWorld;
@@ -209,7 +210,7 @@ vBlend = view - first;
 vec2 at = vec2(side * 0.5 + 0.5, (float(row) + up) / float(ROWS));
 vViews = vec4((mod(first, ${VIEWS}.0) + at.x) / ${VIEWS}.0, at.y, (mod(first + 1.0, ${VIEWS}.0) + at.x) / ${VIEWS}.0, at.y);
 vOwn = fract(sin(dot(floor(root.xz * 8.0), vec2(12.9898, 78.233))) * 43758.5453);
-vKeep = clamp((distance(root.xz, uEye.xz) - ${MIDDLE.toFixed(1)} - vOwn * ${SPREAD.toFixed(1)}) / ${BLEND.toFixed(1)}, 0.0, 1.0);
+vKeep = uOnlyPhotos ? 1.0 : clamp((distance(root.xz, uEye.xz) - ${MIDDLE.toFixed(1)} - vOwn * ${SPREAD.toFixed(1)}) / ${BLEND.toFixed(1)}, 0.0, 1.0);
 `;
 export const FAR_FRAGMENT_HEAD = /* glsl */ `
 uniform sampler2D uPhotos;

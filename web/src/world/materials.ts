@@ -1,7 +1,7 @@
-import type { IUniform, Material, Object3D, Texture } from 'three';
+import type { IUniform, Material, Object3D, Texture, WebGLRenderer } from 'three';
 import {
   Color, CustomBlending, ShaderChunk, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, MeshStandardMaterial, OneFactor, RGBAIntegerFormat, RepeatWrapping, SRGBColorSpace,
-  UnsignedByteType, Vector3, ZeroFactor,
+  UnsignedByteType, Vector2, Vector3, Vector4, ZeroFactor,
 } from 'three';
 import { ACCENTS, FRAMES, LAYOUT_COUNT, PERIOD, TALL, Tile, layoutTable } from './build/facades';
 import { DITCH, Ground, PAVEMENT_WIDTH, RoadBed } from './build/ground';
@@ -10,6 +10,9 @@ import { GroundLayer, SLABS, createGroundTexture } from './groundTextures';
 import { LANDMARK, LANDMARK_FUNCTIONS } from './landmarks/shader';
 import { LAYER_COUNT } from './landmarks/layers';
 import { TILE, paintTiles } from './landmarks/tileAtlas';
+import { HOLLOWS, REAL_ASPHALT, REAL_GROUND, REAL_GROUND_WATER, REAL_WALL, ROAD, GRAIN } from './surface/shaders';
+import type { SurfacePaint } from './surface/paint';
+import { paintSurfaces } from './surface/paint';
 import { LAYERS, SIGN_COUNT, TILE_SIZE, WALL_GAIN, paintAtlas } from './facadeAtlas';
 
 /** Values shared by all world shaders, changed in place by the sky. */
@@ -20,6 +23,10 @@ export interface WorldUniforms {
   readonly uSky: IUniform<Color>;
   /** Water on the ground, 0..1. */
   readonly uWet: IUniform<number>;
+  /** Falling now, 0..1. */
+  readonly uRain: IUniform<number>;
+  /** Seconds, for rings on puddles. */
+  readonly uTime: IUniform<number>;
   /** From the ground to the sun or the moon. */
   readonly uSun: IUniform<Vector3>;
   /** Hours since midnight, for the hands of clocks. */
@@ -39,7 +46,9 @@ export interface WorldMaterials {
   /** Paints these layers of the landmark texture. Without it landmarks are black. */
   paintLandmarks(layers: ReadonlySet<number>): void;
   /** Physical materials for the Ultra level, also on everything that is already in the scene. They mirror `around`. */
-  setRealistic(realistic: boolean, scene: Object3D, around: Texture): void;
+  setRealistic(realistic: boolean, scene: Object3D, renderer: WebGLRenderer, around: Texture): void;
+  /** What wet ground of the Ultra level mirrors, null for nothing but the sky. `share` fades it in. */
+  setMirror(picture: Texture | null, screen: Vector2, share: number): void;
   readonly light: GroundLight;
   readonly uniforms: WorldUniforms;
   dispose(): void;
@@ -134,6 +143,9 @@ if (code > -0.5) {
   normal = normalize(normal + (viewMatrix * vec4(pick - 0.5, fract(pick * 3.7) - 0.5, fract(pick * 9.1) - 0.5, 0.0)).xyz * 0.03 * part.g);
 #endif
   diffuseColor.rgb = (diffuseColor.rgb * (part.r * ${WALL_GAIN.toFixed(1)}) + accent * part.a) * dirt + frame * part.b + pane * part.g;
+#ifdef STANDARD
+${REAL_WALL}
+#endif
   // Next to lit windows the walls look darker.
   diffuseColor.rgb *= 1.0 - 0.35 * uNight;
 
@@ -309,7 +321,11 @@ if (kind == ${Ground.Soil}) {
 }
 diffuseColor.rgb = color;
 diffuseColor.a = alpha;
+#ifdef STANDARD
+${REAL_GROUND}
+#else
 if (kind != ${Ground.Kerb}) normal = bumped(slope * (1.0 - water));
+#endif
 vec3 eye = normalize(cameraPosition - vWorld);
 float grazing = pow(1.0 - clamp(eye.y, 0.0, 1.0), 4.0);
 if (water > 0.0) {
@@ -323,14 +339,18 @@ if (water > 0.0) {
   diffuseColor.rgb *= (0.9 + 0.2 * wide) * (1.0 - 0.6 * grazing);
 #endif
 }
+#ifdef STANDARD
+${REAL_GROUND_WATER}
+#else
 diffuseColor.rgb *= 1.0 - 0.28 * uWet * (1.0 - water);
 rough = mix(rough, min(rough, 0.45), uWet);
+#endif
 totalEmissiveRadiance += diffuseColor.rgb * lampLight(at) * (1.0 - water);
 `;
 
 /**
  * Carriageways, and in another mesh the lines on them. vDetail: metres to the right of the middle, metres along, half
- * the width. The code: `roadCode` in build/ground.ts.
+ * the width. The code: `roadCode` in build/ground.ts. The Ultra level has its own, see surface/shaders.ts.
  */
 const ASPHALT = /* glsl */ `
 vec2 at = vWorld.xz;
@@ -358,18 +378,12 @@ if (isLine) {
   diffuseColor.rgb = vec3(0.70, 0.70, 0.67) * (0.85 + 0.15 * t.b);
   alpha = paint * clamp(0.92 - worn * (0.35 + 0.8 * (t.b - 0.85)), 0.0, 1.0);
   slope = t.rg * 0.3;
-  rough = 0.6;
 } else if (bed == ${RoadBed.Asphalt}) {
   vec4 t = tile(${GroundLayer.Asphalt}, at, dx, dy);
   float wide = noise(at * 0.06 + seed), middle = noise(at * 0.6);
   vec3 color = diffuseColor.rgb * (0.80 + 0.16 * middle + 0.22 * wide) * t.b;
   float cracked = t.a * smoothstep(0.66, 0.84, noise(at * 0.075 + 3.0));
   slope = t.rg * 0.5;
-  rough = 0.9 - 0.12 * t.b;
-#ifdef STANDARD
-  // Cracks are filled with dust, or a low sun would make worms of them.
-  slope *= 1.0 - 0.9 * smoothstep(0.05, 0.4, t.a);
-#endif
   float half2 = vDetail.z;
   if (lanes > 0.5 && half2 > 1.2) {
     float width = 2.0 * half2 / lanes;
@@ -378,8 +392,6 @@ if (isLine) {
     // Two dark tracks in each lane, and a little oil between them.
     float track = abs(abs(inLane) - 0.78);
     float used = 0.6 + 0.8 * noise(vec2(vDetail.y * 0.05, floor(lane) * 7.0 + seed));
-    // Tyres polish the stones. The moon would draw stripes on them.
-    rough -= 0.16 * (1.0 - uNight) * exp(-track * track * 14.0) * used;
     color *= 1.0 - (0.15 * exp(-track * track * 18.0) + 0.07 * exp(-inLane * inLane * 9.0)) * used;
     // Mended places: darker, smooth, with a seam of tar around.
     vec2 cell = vec2(floor(lane), floor(vDetail.y / 13.0));
@@ -409,8 +421,6 @@ if (isLine) {
       color *= 1.0 - 0.5 * line(r - 0.36, 0.035, w);
       color = mix(color, diffuseColor.rgb * 1.25, 0.5 * clamp((0.52 - r) / w + 0.5, 0.0, 1.0) * clamp((r - 0.40) / w + 0.5, 0.0, 1.0));
       cracked *= 1.0 - lid;
-      rough = mix(rough, 0.5, lid);
-      metal = 0.6 * lid;
     }
   }
   // Dust and sand collect along the kerb.
@@ -436,26 +446,16 @@ if (isLine) {
 }
 if (style > 3.5 && style < 5.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.31, 0.33), line(abs(across) - 0.76, 0.05, size.x) * 0.85);
 diffuseColor.a = alpha;
-#ifdef STANDARD
-// With real highlights the same slopes look twice as deep.
-slope *= 0.45;
-#endif
 normal = bumped(slope);
 if (uWet > 0.0) {
   // A film of water everywhere and puddles in the low places. They reflect the sky colour, not the scene.
   float hollow = noise(vWorld.xz * 0.11) * 0.65 + noise(vWorld.xz * 0.43) * 0.35;
   float puddle = smoothstep(0.76 - 0.26 * uWet, 0.92 - 0.26 * uWet, hollow) * smoothstep(0.1, 0.5, uWet);
-#ifdef STANDARD
-  normal = normalize(mix(normal, bumped(vec2(0.0)), 0.6 * uWet + 0.4 * puddle));
-  rough = mix(mix(rough, 0.4, uWet), 0.05, puddle);
-  diffuseColor.rgb *= (1.0 - 0.45 * uWet) * (1.0 - 0.35 * puddle);
-#else
   float fresnel = 0.04 + 0.7 * pow(1.0 - clamp(normalize(cameraPosition - vWorld).y, 0.0, 1.0), 4.0);
   float mirror = fresnel * mix(0.35 * uWet, 1.0, puddle);
   normal = normalize(mix(normal, bumped(vec2(0.0)), puddle));
   diffuseColor.rgb *= (1.0 - 0.45 * uWet) * (1.0 - 0.35 * puddle) * (1.0 - mirror);
   totalEmissiveRadiance += (uSky + lampLight(at) * 0.35) * mirror;
-#endif
 }
 // Smooth from tyres, so more of the light comes back than from paving.
 totalEmissiveRadiance += diffuseColor.rgb * lampLight(at) * 1.6;
@@ -520,6 +520,14 @@ const LIBRARY: Readonly<Record<keyof typeof INPUTS, string>> = {
   landmark: `uniform highp sampler2DArray uTiles;\nuniform vec3 uSun;\nuniform float uHours;\n${LANDMARK_FUNCTIONS}`,
 };
 
+
+/** What the Ultra level adds, see surface/shaders.ts. */
+const REAL_LIBRARY: Readonly<Record<keyof typeof INPUTS, string>> = { prop: '', wall: GRAIN, landmark: GRAIN, flat: `${ROAD}${HOLLOWS}` };
+// The moon would lay a white path over a wet street, which no city shows.
+const WET_LIGHT = '\nreflectedLight.directSpecular *= 1.0 - uNight;\nradiance = wetLight(radiance, geometryNormal, material.roughness);';
+/** Road paint of the traffic module comes as copies of one square. */
+const PLACE_OF_COPY = '\n#ifdef USE_INSTANCING\ninstanceMatrix *\n#endif\n';
+
 /** Texture level of the surroundings that a fully rough surface reads. They have 256 texels on a side on the Ultra level. */
 const ROUGH_LEVEL = 7;
 /** The same way as in vehicle/model/carMaterial.ts. */
@@ -546,16 +554,16 @@ function material(uniforms: Record<string, IUniform>, key: string, fragment: str
       .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = pow(vColor.rgb, vec3(2.2));')
       .replace(
         '#include <fog_vertex>',
-        `#include <fog_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\n${fill}`,
+        `#include <fog_vertex>\nvWorld = (modelMatrix * ${realistic && input === 'flat' ? PLACE_OF_COPY : ''}vec4(transformed, 1.0)).xyz;\n${fill}`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${varyings}${COMMON}${LIBRARY[input]}`)
+      .replace('#include <common>', `#include <common>\n${varyings}${COMMON}${LIBRARY[input]}${realistic ? REAL_LIBRARY[input] : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat rough = 0.9, metal = 0.0;\n${fragment}`);
     if (!realistic) return;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${MIRROR}`)
       .replace('#include <lights_physical_fragment>', 'roughnessFactor = rough;\nmetalnessFactor = metal;\n#include <lights_physical_fragment>')
-      .replace('#include <lights_fragment_maps>', `${ShaderChunk.lights_fragment_maps}\nradiance = aroundLight(geometryViewDir, geometryNormal, material.roughness);`);
+      .replace('#include <lights_fragment_maps>', `${ShaderChunk.lights_fragment_maps}\nradiance = aroundLight(geometryViewDir, geometryNormal, material.roughness);${input === 'flat' ? WET_LIGHT : ''}`);
   };
   material.customProgramCacheKey = () => `world-${key}-${realistic}`;
   return material;
@@ -590,7 +598,7 @@ function createLandmarkTexture(): DataArrayTexture {
 interface MaterialSet extends Pick<WorldMaterials, 'building' | 'ground' | 'plain' | 'asphalt' | 'prop' | 'landmark'> {}
 
 export function createMaterials(): WorldMaterials {
-  const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 }, uSun: { value: new Vector3(0, 1, 0) }, uHours: { value: 0 } };
+  const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uSun: { value: new Vector3(0, 1, 0) }, uHours: { value: 0 } };
   const facades = createFacadeTextures();
   const linear = (colors: readonly number[]): IUniform<Color[]> => ({ value: colors.map((c) => new Color(c)) });
   const walls = {
@@ -599,15 +607,20 @@ export function createMaterials(): WorldMaterials {
   const tiles = createGroundTexture();
   const light = new GroundLight();
   const flat = { ...uniforms, uTiles: { value: tiles }, uLamps: { value: light.texture } };
+  // Of the Ultra level.
+  const grain: IUniform<Texture | null> = { value: null }, cracks: IUniform<Texture | null> = { value: null };
+  const mirror: IUniform<Texture | null> = { value: null }, mirrorView = { value: new Vector4() };
+  let paint: SurfacePaint | null = null;
   const landmarkTiles = createLandmarkTexture();
   const around: IUniform<Texture | null> = { value: null };
   const createSet = (realistic: boolean): MaterialSet => {
-    const make = (own: object, key: string, fragment: string, input: keyof typeof INPUTS): Material => material({ ...uniforms, ...own, ...(realistic && { uAround: around }) }, key, fragment, input, realistic);
+    const surface = realistic ? { uGrain: grain, uCracks: cracks, uMirror: mirror, uMirrorView: mirrorView } : {};
+    const make = (own: object, key: string, fragment: string, input: keyof typeof INPUTS): Material => material({ ...uniforms, ...own, ...surface, ...(realistic && { uAround: around }) }, key, fragment, input, realistic);
     const set = {
       building: make(walls, 'building', FACADE, 'wall'),
       ground: make(flat, 'ground', GROUND, 'flat'),
       plain: make(flat, 'ground', GROUND, 'flat'),
-      asphalt: make(flat, 'asphalt', ASPHALT, 'flat'),
+      asphalt: make(flat, 'asphalt', realistic ? REAL_ASPHALT : ASPHALT, 'flat'),
       prop: make({}, 'prop', PROP, 'prop'),
       landmark: make({ uTiles: { value: landmarkTiles } }, 'landmark', LANDMARK, 'landmark'),
     };
@@ -632,12 +645,24 @@ export function createMaterials(): WorldMaterials {
     landmarkTiles.image = { data: paintTiles(layers), width: TILE, height: TILE, depth: LAYER_COUNT };
     landmarkTiles.needsUpdate = true;
   };
-  const setRealistic = (realistic: boolean, scene: Object3D, mirrored: Texture): void => {
+  const setMirror = (picture: Texture | null, screen: { x: number; y: number }, share: number): void => {
+    mirror.value = picture;
+    mirrorView.value.set(1 / Math.max(1, screen.x), 1 / Math.max(1, screen.y), picture ? share : 0, (picture?.image as { height: number } | undefined)?.height ?? 1);
+  };
+  const setRealistic = (realistic: boolean, scene: Object3D, renderer: WebGLRenderer, mirrored: Texture): void => {
     around.value = mirrored;
     const next = sets[realistic ? 1 : 0];
     if (next === current) return;
     const exchange = new Map((Object.keys(current) as (keyof MaterialSet)[]).map((key) => [current[key], next[key]]));
     current = next;
+    if (realistic) paint = paintSurfaces(renderer);
+    else {
+      paint?.dispose();
+      paint = null;
+      setMirror(null, mirrorView.value, 0);
+    }
+    grain.value = paint?.grain ?? null;
+    cracks.value = paint?.cracks ?? null;
     scene.traverse((o) => {
       if (o instanceof Mesh) o.material = exchange.get(o.material as Material) ?? o.material;
     });
@@ -649,7 +674,11 @@ export function createMaterials(): WorldMaterials {
     get asphalt() { return current.asphalt; },
     get prop() { return current.prop; },
     get landmark() { return current.landmark; },
-    setRealistic, paintLandmarks, light, uniforms, dispose: () => all.forEach((m) => m.dispose()),
+    setRealistic, setMirror, paintLandmarks, light, uniforms,
+    dispose: () => {
+      all.forEach((m) => m.dispose());
+      paint?.dispose();
+    },
   };
 }
 
