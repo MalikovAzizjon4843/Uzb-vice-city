@@ -195,6 +195,12 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
 - Ditches are only painted: a car rolls over them.
 - The strip between two one-way carriageways of one street is found by `world/build/medians.ts` and gets grass, with trees
   from 3 m width and a fence below. Nobody walks there.
+- On Ultra `world/plants` draws everything that grows. It is a file of its own, loaded with `web/public/plants` when the level is
+  chosen; until then the trees of the other levels stay. Models come from `tools/blender`. A tree has all its leaves up to about
+  45 m, a tenth of the cards up to about 115 m, and is a photo from one of 16 sides beyond, taken on the graphics card at the start.
+  They change pixel by pixel. Grass tufts stand within 33 m, where a map of the ground, drawn from above, says so: a mesh is on
+  that map when it is on `GRASS_LAYER`.
+- `world/build/flora.ts` places bushes and flower beds in the worker. They are only drawn on Ultra and have no colliders.
 - Lamps, street trees, benches and fences are not in the map. `world/build/streetside.ts` places them along streets, never on a
   carriageway, in a building, in water or within 5 m of a block border, behind which it cannot see the streets.
 - Trees, lamps and everything else that stands around are one instanced mesh for each model and level of detail for the whole city
@@ -221,7 +227,7 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   and light at night are painted by `tileAtlas.ts` and `shader.ts`, and only for the layers that the city uses.
 - Cornices, balconies, canopies, awnings and porticos are real geometry (`world/build/buildingTrim.ts`) in cells of 128 m
   within 90 m of the focus. Only the columns of porticos have colliders; they never stand on a carriageway.
-- World sets tone mapping (ACES) for everything lit. On Ultra the last pass does it. Sky, fog and other shaders of our own are painted in their final
+- World sets tone mapping (ACES) for everything lit. On Ultra the last pass does it, with AgX (`world/toneCurve.ts`), which keeps red paint red. Sky, fog and other shaders of our own are painted in their final
   colours. A bright glow turns pale under it, so lamps use pure colours and little intensity.
 - `WorldApi.reflections` is a small cube picture of sky and street that shiny things mirror (`world/reflections.ts`). One of
   its faces is painted per frame, with a pause between rounds, and it costs one draw call in such a frame. It holds the sky
