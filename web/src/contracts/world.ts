@@ -1,4 +1,4 @@
-import type { Texture } from 'three';
+import type { Material, Texture, Vector2 } from 'three';
 import type { BlockIndex, PlanePoint } from './geo';
 import type { LandmarkIcon } from './landmark';
 import type { MapPoint, Road } from './block';
@@ -40,6 +40,27 @@ export interface WorldApi extends GameSystem {
   readonly reflections: Texture;
   /** The haze that web/src/picture lays over the finished scene on the Ultra level. Null on the others, where three.js does it. */
   readonly air: Air | null;
+  /** On the Ultra level: the ground takes a picture of what it mirrors while it is wet. Null on the others. */
+  readonly wetGround: WetGround | null;
+  /**
+   * Worn white paint for instanced squares of 1 m on the road, on the Ultra level. Their geometry needs `detail` and `color`,
+   * see PAINT_CODE. Null on the others.
+   */
+  readonly roadPaint: Material | null;
+}
+
+/** The fourth number of `detail` for `WorldApi.roadPaint`. The first is the place across the square, the other two are 0. */
+export const PAINT_CODE = 7 * 16;
+
+export interface WetGround {
+  /** Water on it, 0..1. */
+  readonly wetness: number;
+  /** 0 in full daylight, 1 at night. */
+  readonly darkness: number;
+  /** Runs `draw`, which draws the scene as seen from below the ground, with simpler plants. */
+  whileMirrored(draw: () => void): void;
+  /** The picture, with left and right changed, for a screen of this many pixels. `share` fades it in. Null for none. */
+  mirror(picture: Texture | null, screen: Vector2, share: number): void;
 }
 
 export interface Air {

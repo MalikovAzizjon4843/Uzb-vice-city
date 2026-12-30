@@ -177,6 +177,15 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   - `web/src/picture` draws the frame: scene with 4 samples, occlusion, haze, glow, colours with tone mapping. The scene has
     no fog of its own there. The passes read `WorldApi.air`, which is null on the lower levels. Something new that is
     transparent and far away gets the haze of what is behind it.
+  - Roads have a shader of their own there, and walls and paving get relief (`world/surface`). The graphics card paints its
+    textures when the level is chosen. Cracks, holes, worn paint and puddles are found by their place in the world, so a line on
+    a road breaks where the road does. Cracks and holes have parallax within 15 m.
+  - Wet ground mirrors the scene. `picture/wetMirror.ts` draws it once more from below, half as wide and high, with trees as
+    photos, whenever `WorldApi.wetGround.wetness` is above 2%, and hands the picture to the ground shaders, which blur it.
+    Flat things (`renderOrder` below 0), transparent ones and those that write no depth are left out, and so is every mesh
+    with `userData.mirrored = false`. The mirror is always the plane y = 0.
+  - Rain wets the ground within about 18 s and it dries in about 70 s (`weather/weather.ts`): first the wheel tracks, last the puddles.
+  - Whoever paints white squares on the road uses `WorldApi.roadPaint` when it is not null.
 - `?time=18.2` keeps one hour of the day for the whole game.
 - World loads blocks within 900 m of the focus and frees them beyond 1100 m. Fog ends at `weather.visibility`,
   900 m at most, so nothing appears in the open. Cells of 256 m within 260 m of the focus show detailed buildings, the rest simple ones.

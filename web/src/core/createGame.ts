@@ -119,7 +119,7 @@ export async function createGame(host: HTMLElement, city: CityConfig, { probe, w
     drawPicture = () => {
       if (quality.settings.realistic) {
         picture ??= new RealPicture(renderer);
-        picture.render(scene, camera, world.air, measure);
+        picture.render(scene, camera, world, measure);
         return;
       }
       picture?.dispose();
