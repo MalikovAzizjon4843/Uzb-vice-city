@@ -90,7 +90,17 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  display: flex;
+  justify-content: flex-end;
+  height: 1em;
+  overflow: hidden;
   text-align: right;
+}
+.hud-digits {
+  width: 1ch;
+  height: 11em;
+  white-space: pre;
+  will-change: transform;
 }
 .speeding .hud-speed {
   color: #ffb020;

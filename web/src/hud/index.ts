@@ -13,6 +13,8 @@ const ROAD_SEARCH = 25;
 const ROADSIDE = 3;
 /** How fast the minimap zoom follows the speed, per second. */
 const ZOOM_RATE = 1.5;
+/** Seconds between two pictures of the minimap: 60 a second at most, even on a faster screen. A bit less, for uneven frames. */
+const MAP_INTERVAL = 1 / 66;
 
 /** Speed, gear, clock, street and minimap. Plain DOM, because it changes every frame. */
 export function createHud(
@@ -36,18 +38,19 @@ export function createHud(
   navigation.append(minimap.canvas, place);
 
   const limit = element('span', 'hud-limit');
-  const speed = element('span', 'hud-speed');
+  const speed = new RollingNumber(3);
   const unit = element('span', 'hud-unit');
   unit.textContent = 'km/soat';
   const gear = element('span', 'hud-gear');
   const drive = element('div', 'hud-drive');
-  drive.append(limit, speed, unit, gear);
+  drive.append(limit, speed.root, unit, gear);
   root.append(navigation, drive);
   host.append(root);
 
   let radius = minimapRadius(0);
   let speedLimit = 0;
   let untilRoad = 0;
+  let untilMap = 0;
 
   const readRoad = (): void => {
     const hit = world.nearestRoad(target.position.x, target.position.z, ROAD_SEARCH);
@@ -66,12 +69,15 @@ export function createHud(
         readRoad();
       }
       const kmh = toKmh(target.speed);
-      setText(speed, String(kmh));
+      speed.show(kmh);
       setText(gear, gearLabel(target.gear));
       setText(clock, clockLabel(world.timeOfDay));
       drive.classList.toggle('speeding', isSpeeding(kmh, speedLimit));
 
       radius += (minimapRadius(target.speed) - radius) * (1 - Math.exp(-ZOOM_RATE * frameDt));
+      untilMap -= frameDt;
+      if (untilMap > 0) return;
+      untilMap = Math.max(0, untilMap + MAP_INTERVAL);
       minimap.draw({ x: target.position.x, z: target.position.z, heading: target.heading, radius });
     },
     dispose() {
@@ -86,6 +92,37 @@ function element(tag: string, className: string): HTMLElement {
   const el = document.createElement(tag);
   el.className = className;
   return el;
+}
+
+/**
+ * A number that changes many times a second. Its digits are painted once, on strips that only move, because after new text the
+ * browser paints on the graphics card, and the 3D picture waits for that up to 20 ms.
+ */
+class RollingNumber {
+  readonly root = element('span', 'hud-speed');
+  readonly #strips: HTMLElement[];
+  readonly #shown: number[];
+
+  constructor(places: number) {
+    this.#shown = new Array<number>(places).fill(-1);
+    this.#strips = this.#shown.map(() => {
+      const strip = element('span', 'hud-digits');
+      // The empty line on top is for a place without a digit.
+      strip.textContent = '\u00a0\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9';
+      return strip;
+    });
+    this.root.append(...this.#strips);
+  }
+
+  show(value: number): void {
+    const text = String(Math.min(value, 10 ** this.#strips.length - 1)).padStart(this.#strips.length);
+    this.#strips.forEach((strip, i) => {
+      const line = text[i] === ' ' ? 0 : Number(text[i]) + 1;
+      if (this.#shown[i] === line) return;
+      this.#shown[i] = line;
+      strip.style.transform = `translateY(${-line}em)`;
+    });
+  }
 }
 
 /** Writing the same text again would still make the browser lay the page out. */
