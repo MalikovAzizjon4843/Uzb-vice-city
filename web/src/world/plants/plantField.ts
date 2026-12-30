@@ -12,7 +12,7 @@ import { photograph } from './farPlants';
 import type { PlantUniforms } from './materials';
 import { farParts, litMaterial, plantParts, shadowMaterial } from './materials';
 import { BLEND, MIDDLE, NEAR, SPREAD } from './shaders';
-import { SPECIES, modelAt } from './species';
+import { SPECIES, modelAt, scaleOf } from './species';
 
 /** Plants stand in cells of this size, to find quickly which ones are close. */
 const CELL = 32;
@@ -132,8 +132,8 @@ export class PlantField {
         const x = origin.x + items[i]!, z = origin.z + items[i + 1]!;
         const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), key = cx * 65536 + cz;
         let cell = cells.get(key);
-        if (!cell) cells.set(key, (cell = { sphere: new Sphere(new Vector3((cx + 0.5) * CELL, 5, (cz + 0.5) * CELL), CELL * 0.71 + 8), plants: [] }));
-        cell.plants.push({ x, z, yaw: items[i + 2]!, scale: items[i + 3]!, model: modelAt(species, x, z) });
+        if (!cell) cells.set(key, (cell = { sphere: new Sphere(new Vector3((cx + 0.5) * CELL, 5, (cz + 0.5) * CELL), CELL * 0.71 + 12), plants: [] }));
+        cell.plants.push({ x, z, yaw: items[i + 2]!, scale: scaleOf(species, items[i + 3]!), model: modelAt(species, x, z) });
       }
     }
     this.#blocks.set(owner, [...cells.values()]);

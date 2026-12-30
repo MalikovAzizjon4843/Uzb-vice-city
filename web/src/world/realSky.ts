@@ -21,13 +21,15 @@ export const LOOK = {
   airTakes: [0.05, 0.09, 0.15] as [number, number, number],
   /** Light of the photographed sky, compared with that of the painted one. */
   sky: 1,
+  /** How much stronger the light of the painted sky is by day, so that shade under trees is not black. */
+  day: 1.3,
   /** Colour of that light: 1 as in the photo, 0 grey. The eye takes the blue out of a shade that fills half of what it sees. */
   skyColor: 0.3,
   /** Share of the light on the ground that comes back up from it. */
   back: 0.24,
 };
-/** What fogs the view a little at any distance, per metre. By day the bright horizon would wash the city out. */
-const THIN_HAZE = { noon: 0.00016, evening: 0.00055 };
+/** What fogs the view a little at any distance, per metre. By day the air is clear up to `near`, about 270 m. */
+const THIN_HAZE = { noon: 0.00001, evening: 0.00055 };
 
 /** Reads the light of the sky in a direction. Needs the uniforms of `RealSky`. */
 export const REAL_SKY = /* glsl */ `
@@ -163,6 +165,7 @@ void main() {
     // The light that comes from everywhere, without the sun.
     const level = (luminance(ambient.color) * ambient.intensity * (1 + (LOOK.sky - 1) * share)) / Math.PI;
     u['uExposure']!.value = state.exposure;
+    ambient.intensity *= 1 + (LOOK.day - 1) * smoothstep(0.05, 0.3, state.sun.y) * (1 - share);
     u['uPhotoShare']!.value = share;
     u['uPhotoLevel']!.value = (this.#photo?.facts.scale ?? 1) * level;
 

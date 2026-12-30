@@ -92,6 +92,10 @@ float leafEdge(float alpha) {
 /** Light that shines through leaves, seen best against the sun. Takes the place of the direct light of three.js. */
 export const LEAF_LIGHT = /* glsl */ `
 float gLeaf = 1.0;
+/** Light of the sky compared with that on a wall: it comes into a crown from all sides and from leaf to leaf. */
+float gSky = 1.55;
+/** 1 for leaves, 0 for grass, which shines like the ground under it. */
+float gDull = 1.0;
 uniform float uThrough;
 void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
   RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
@@ -161,7 +165,7 @@ void main() {
     if (leaf.a < 0.4) discard;
     c = leaf.rgb * mix(0.8, 1.2, vPlant.g);
   } else c = barkColor(vPlace);
-  oColor = vec4(sqrt(c * mix(0.35, 1.0, vPlant.r)), 1.0);
+  oColor = vec4(sqrt(c * mix(0.5, 1.0, vPlant.r)), 1.0);
   vec3 n = normalize(vNormal);
   // The same lean of each card as in materials.ts.
   if (vPlant.a > 0.5) n = normalize(n + (vec3(fract(vPlant.g * 17.0), fract(vPlant.g * 29.0) * 0.6 + 0.2, fract(vPlant.g * 43.0)) - 0.5) * 0.7);

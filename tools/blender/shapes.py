@@ -89,7 +89,7 @@ def scatter(rng, n):
     return unit(np.stack([np.cos(a) * r, y, np.sin(a) * r], -1) + rng.normal(0, 0.12, (n, 3)))
 
 
-def crown(plant, rng, lumps, middle, size, cells, count, card, inner=0.25, droop=0.25):
+def crown(plant, rng, lumps, middle, size, cells, count, card, inner=0.25, droop=0.25, hollow=0.45, ragged=0.0):
     """Cards on and in balls of leaves. lumps: x, y, z, radius, squeeze in height."""
     lumps = np.asarray(lumps, float)
     middle, size = np.asarray(middle, float), np.asarray(size, float)
@@ -98,12 +98,14 @@ def crown(plant, rng, lumps, middle, size, cells, count, card, inner=0.25, droop
     for (x, y, z, r, squeeze), n in zip(lumps, counts):
         o = scatter(rng, n)
         depth = np.where(rng.random(n) < inner, rng.uniform(0.45, 0.85, n), rng.uniform(0.86, 1.06, n))
+        # Single twigs that stick out.
+        depth = np.where(rng.random(n) < ragged, rng.uniform(1.05, 1.38, n), depth)
         center = np.array([x, y, z])
         at = center + o * np.array([1, squeeze, 1]) * (r * depth)[:, None]
         # Nothing to see deep inside the crown.
         rel = (at - middle) / size
         deep = np.linalg.norm(rel, axis=1)
-        keep = deep > 0.45
+        keep = deep > hollow
         o, at, rel, deep, depth = o[keep], at[keep], rel[keep], deep[keep], depth[keep]
         n = len(o)
         if n == 0:
@@ -123,41 +125,63 @@ def crown(plant, rng, lumps, middle, size, cells, count, card, inner=0.25, droop
         plant.cards(foot, along * w, across * w, normals, [cells[i] for i in rng.integers(len(cells), size=n)], open_, rng.random(n), flex)
 
 
-def broadleaf(kind, seed, *, height, clear, radius, lumps, trunk, lean, card, count, flat=0.8, simple=False):
-    """A plane or an elm: a short trunk that forks into limbs, and a ball of leaves around the end of each."""
-    rng = np.random.default_rng(seed)
-    plant = Plant(height)
-    fork = np.array([lean * 0.5, clear, lean * 0.3])
-    tall = (height - clear) / 2
-    middle = np.array([lean, clear + tall * 0.98, 0])
-    size = np.array([radius, tall, radius])
-    o = scatter(rng, lumps)
-    o = o[o[:, 1] > -0.72]
-    balls = []
-    for d in o:
-        r = radius * rng.uniform(0.27, 0.44)
-        reach = np.maximum(0.1, 1 - r / size * 0.9)
-        balls.append([*(middle + d * size * reach * rng.uniform(0.82, 1.10)), r, flat])
-    balls.append([*middle, radius * 0.5, 0.9])
-    balls = np.array(balls)
+def broadleaf(kind, seed, *, height, clear, radius, limbs, trunk, lean, card, count, spread=1.0, top=1.0, stems=1, simple=False):
+    """A plane or an elm: limbs that leave the trunk at different heights, each with a cloud of leaves of its own.
 
-    line = np.array([[0, -0.15, 0], [0, 0.25, 0], [lean * 0.12, clear * 0.35, lean * 0.1], [lean * 0.3, clear * 0.7, lean * 0.2], fork, (fork + middle) / 2 + rng.normal(0, 0.15, 3), middle + [0, tall * 0.35, 0]])
-    widths = trunk * np.array([1.75, 1.18, 0.98, 0.88, 0.8, 0.5, 0.16])
-    plant.tube(line, widths, 6 if simple else 12, 0.12)
-    for b in balls[:-1][:: 2 if simple else 1]:
-        t = np.clip((b[1] - clear) / (2 * tall) * 0.55, 0, 0.55)
-        start = fork + (middle - fork) * t - [0, 0.15, 0]
-        limb = bow(rng, start, b[:3], 4 if simple else 7, 0.35)
-        thick = trunk * rng.uniform(0.34, 0.5)
-        plant.tube(limb, np.linspace(thick, thick * 0.22, len(limb)), 3 if simple else 6, 0.25)
+    Between the clouds the sky and the limbs show. spread: how far out the limbs reach at the bottom, top: at the top.
+    """
+    rng = np.random.default_rng(seed)
+    bark = np.random.default_rng(seed + 1000)
+    plant = Plant(height)
+    tall = height - clear
+    middle = np.array([lean * 0.6, clear + tall * 0.5, 0])
+    size = np.array([radius, tall * 0.5, radius])
+    # The trunk goes on into the crown, bent.
+    ways = []
+    for k in range(stems):
+        side = 0 if stems == 1 else (k - 0.5) * 2 * radius * 0.34
+        ways.append(np.array([[0, -0.15, 0], [0, 0.25, 0], [lean * 0.15, clear * 0.45, lean * 0.1], [lean * 0.35 + side * 0.25, clear, lean * 0.2],
+                              [lean * 0.7 + side * 0.8, clear + tall * 0.35, -lean * 0.2], [lean + side, clear + tall * 0.68, lean * 0.2 + side * 0.2], [lean * 0.8 + side * 1.1, height - radius * 0.22, side * 0.25]]))
+    turn = rng.uniform(0, 6.28)
+    clouds, wood = [], []
+    for i in range(limbs):
+        t = (i + 0.5) / limbs
+        way = ways[i % stems]
+        leaves_at = clear + tall * (0.02 + 0.48 * t)
+        start = np.array([np.interp(leaves_at, way[:, 1], way[:, c]) for c in range(3)])
+        a = turn + i * 2.399963 + rng.uniform(-0.35, 0.35)
+        reach = radius * (spread + (top - spread) * t) * rng.uniform(0.62, 0.86)
+        end = np.array([start[0] + math.cos(a) * reach, min(height - radius * 0.3, leaves_at + tall * rng.uniform(0.18, 0.32)), start[2] + math.sin(a) * reach])
+        r = radius * rng.uniform(0.19, 0.27)
+        parts = [[*end, r, 0.7]]
+        # Smaller ones follow the limb and its forks, so that a cloud is long and uneven, not a ball.
+        out = unit(end - start)
+        wide = np.array([-math.sin(a), 0, math.cos(a)])
+        for along, side in ((-1.5, 0.5), (-0.8, -0.95), (0.35, 1.25), (0.9, -0.8), (1.25, 0.35)):
+            o = out * along * rng.uniform(0.8, 1.3) + wide * side * rng.uniform(0.7, 1.4) + np.array([0, rng.uniform(-0.45, 0.75), 0])
+            parts.append([*(end + o * r), r * rng.uniform(0.42, 0.88), rng.uniform(0.6, 0.85)])
+        clouds.append(parts)
+        wood.append((start, parts))
+    for way in ways:
+        r = radius * rng.uniform(0.2, 0.26)
+        tip = way[-1] - [0, r * 0.2, 0]
+        clouds.append([[*tip, r, 0.85]] + [[*(tip + unit(rng.normal(0, 1, 3) * [1, 0.8, 1] - [0, 0.5, 0]) * r * rng.uniform(1.0, 1.6)), r * rng.uniform(0.5, 0.85), 0.8] for _ in range(5)])
+
+    for way in ways:
+        plant.tube(way, trunk * (0.8 if stems > 1 else 1) * np.array([1.75, 1.18, 0.98, 0.84, 0.55, 0.3, 0.08]), 6 if simple else 11, 0.12)
+    for start, parts in wood:
+        end = np.array(parts[0][:3])
+        limb = bow(bark, start - [0, 0.1, 0], end, 4 if simple else 7, 0.3)
+        thick = trunk * bark.uniform(0.34, 0.46)
+        plant.tube(limb, np.linspace(thick, thick * 0.25, len(limb)), 3 if simple else 6, 0.25)
         if simple:
             continue
-        for _ in range(4):
-            i = rng.integers(3, len(limb))
-            end = b[:3] + unit(rng.normal(0, 1, 3) + [0, 0.4, 0]) * b[3] * 0.8
-            plant.tube(bow(rng, limb[i], end, 4, 0.3), np.linspace(thick * 0.3, thick * 0.07, 4), 4, 0.4)
+        for part in parts[1:]:
+            to = np.array(part[:3]) + bark.normal(0, 0.3, 3) * part[3]
+            plant.tube(bow(bark, limb[bark.integers(3, 6)], to, 4, 0.3), np.linspace(thick * 0.32, thick * 0.07, 4), 4, 0.4)
     cells = ATLAS[kind][2:] if simple else ATLAS[kind][:2] * 2 + ATLAS[kind][2:]
-    crown(plant, rng, balls, middle, size, cells, count, card, inner=0.12 if simple else 0.25)
+    balls = [part for cloud in clouds for part in cloud]
+    crown(plant, rng, balls, middle, size, cells, count, card, inner=0.12 if simple else 0.22, hollow=0.12, ragged=0.24)
     return plant
 
 
@@ -289,13 +313,22 @@ def everything():
     def both(name, make, near, middle):
         out[name] = (make(**near), make(**middle, simple=True))
 
-    planes = [(3, 11.6, 3.2, 4.6, 19, 0.40, 0.3), (5, 12.6, 3.5, 4.3, 21, 0.43, -0.35), (8, 10.6, 3.0, 4.8, 18, 0.38, 0.1), (13, 11.9, 3.3, 4.1, 17, 0.36, 0.5)]
-    for i, (seed, height, clear, radius, lumps, trunk, lean) in enumerate(planes):
-        base = dict(kind='plane', seed=seed, height=height, clear=clear, radius=radius, lumps=lumps, trunk=trunk, lean=lean)
-        both(f'plane{i}', broadleaf, dict(base, count=2900, card=0.98), dict(base, count=400, card=1.95))
-    for i, (seed, height, clear, radius, lumps, trunk, lean) in enumerate([(23, 6.3, 1.9, 2.35, 11, 0.19, 0.15), (25, 5.9, 2.0, 2.15, 10, 0.17, -0.2), (29, 6.7, 2.1, 2.2, 11, 0.20, 0.05)]):
-        base = dict(kind='elm', seed=seed, height=height, clear=clear, radius=radius, lumps=lumps, trunk=trunk, lean=lean)
-        both(f'elm{i}', broadleaf, dict(base, count=1500, card=0.70), dict(base, count=240, card=1.25))
+    # In turn: broad and even, low and wide like an umbrella, tall and narrow, two stems.
+    planes = [
+        dict(seed=3, height=17.2, clear=5.6, radius=4.7, limbs=6, trunk=0.42, lean=0.3, spread=1.0, top=0.75),
+        dict(seed=5, height=16.3, clear=6.2, radius=5.7, limbs=5, trunk=0.46, lean=-0.7, spread=0.85, top=1.1),
+        dict(seed=8, height=17.8, clear=6.8, radius=3.9, limbs=7, trunk=0.38, lean=0.1, spread=1.0, top=0.6),
+        dict(seed=13, height=16.6, clear=4.9, radius=5.1, limbs=4, trunk=0.44, lean=0.6, spread=1.05, top=0.9, stems=2),
+    ]
+    for i, base in enumerate(planes):
+        both(f'plane{i}', broadleaf, dict(base, kind='plane', count=2300, card=0.98), dict(base, kind='plane', count=330, card=1.85))
+    elms = [
+        dict(seed=23, height=6.9, clear=2.0, radius=2.4, limbs=5, trunk=0.19, lean=0.2, spread=1.0, top=0.8),
+        dict(seed=25, height=5.8, clear=2.1, radius=2.8, limbs=5, trunk=0.18, lean=-0.35, spread=0.95, top=1.15),
+        dict(seed=29, height=7.8, clear=2.4, radius=2.1, limbs=6, trunk=0.20, lean=0.1, spread=1.0, top=0.6),
+    ]
+    for i, base in enumerate(elms):
+        both(f'elm{i}', broadleaf, dict(base, kind='elm', count=1250, card=0.66), dict(base, kind='elm', count=200, card=1.15))
     for i, (seed, height, radius) in enumerate([(41, 7.4, 1.95), (42, 6.8, 1.75), (43, 7.9, 1.85)]):
         base = dict(seed=seed, height=height, radius=radius, trunk=0.14)
         both(f'spruce{i}', spruce, dict(base, whorls=21), dict(base, whorls=15))

@@ -8,8 +8,8 @@ import type { PlantUniforms } from './materials';
 import { litMaterial } from './materials';
 
 /** Tufts on each side of the square that lies ahead of the camera, and metres between them. */
-const SIDE = 190;
-const SPACING = 0.21;
+const SIDE = 172;
+const SPACING = 0.225;
 /** Tufts become shorter from here on and are gone at the end. */
 const FADE = [17, 33] as const;
 /** The map of where grass grows: metres and pixels on each side, and how far the camera may go before it is drawn anew. */
@@ -41,6 +41,7 @@ void main() {
       if (kind == ${Ground.VergeWithDitch} && d < ${(DITCH.to + 0.12).toFixed(2)}) height = 0.0;
     }
     color *= mix(mix(vec3(1.25, 1.08, 0.75), vec3(0.78, 0.92, 0.80), wide), vec3(1.0), 0.35) * (0.82 + 0.36 * middle);
+    color = mix(color, vec3(0.40, 0.33, 0.23) * (0.8 + 0.4 * middle), worn);
     height *= (1.0 - smoothstep(0.25, 0.75, worn)) * (1.0 - smoothstep(0.25, 0.8, edge));
   }
   gl_FragColor = vec4(sqrt(color), height / 0.3);
@@ -95,7 +96,7 @@ uniform vec3 uEye;
 uniform vec2 uWind;
 uniform float uTime;
 varying vec3 vWorld;
-varying vec3 vGrass;
+varying vec4 vGrass;
 varying float vKeep;
 float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`,
       vertex: /* glsl */ `
@@ -112,10 +113,11 @@ vec2 flatPlace = vec2(position.x * ca - position.z * sa, position.x * sa + posit
 vec2 blow = uWind * (0.4 + 0.6 * sin(uTime * 1.7 + dot(root, vec2(0.55, 0.35)))) * tall * 0.5 * h * h;
 vWorld = vec3(root.x + flatPlace.x + blow.x, tall * h, root.y + flatPlace.y + blow.y);
 transformed = vWorld;
-vGrass = ground.rgb * ground.rgb * mix(0.62, 1.32, h) * mix(vec3(0.88, 0.96, 0.9), vec3(1.14, 1.06, 0.9), c);
-vNormal = normalize((viewMatrix * vec4(flatPlace.x * 1.2, 1.0, flatPlace.y * 1.2, 0.0)).xyz);`,
-      fragmentHead: 'varying vec3 vGrass;',
-      fragment: 'diffuseColor.rgb = vGrass * (1.0 - 0.28 * uWet);\ngLeaf = 0.35;',
+// The colour of the ground at the foot, a little lighter at the tip. The factors make up for the occlusion among the blades, measured against bare lawn.
+vGrass = vec4(ground.rgb * ground.rgb * vec3(1.4, 1.36, 1.68) * mix(1.0, 1.22, h * h) * (0.95 + 0.1 * c), h);
+vNormal = normalize((viewMatrix * vec4(flatPlace.x * 0.6, 1.0, flatPlace.y * 0.6, 0.0)).xyz);`,
+      fragmentHead: 'varying vec4 vGrass;',
+      fragment: 'diffuseColor.rgb = vGrass.rgb * (1.0 - 0.28 * uWet);\ngLeaf = 0.2 * vGrass.a;\ngSky = 1.0;\ngDull = 0.0;',
       normal: 'normal = normalize(vNormal);',
     }, false));
     this.#mesh.frustumCulled = false;
@@ -177,12 +179,12 @@ vNormal = normalize((viewMatrix * vec4(flatPlace.x * 1.2, 1.0, flatPlace.y * 1.2
   }
 }
 
-/** Nine bent blades. */
+/** Six bent blades. */
 function tuft(): InstancedBufferGeometry {
   const position: number[] = [], index: number[] = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 6; i++) {
     const a = i * 2.4, r = 0.03 + 0.012 * i, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const wx = -Math.sin(a + 0.6) * 0.0062, wz = Math.cos(a + 0.6) * 0.0062, lean = 0.05 + 0.008 * i, tall = 0.7 + 0.3 * ((i * 0.37) % 1);
+    const wx = -Math.sin(a + 0.6) * 0.0082, wz = Math.cos(a + 0.6) * 0.0082, lean = 0.05 + 0.008 * i, tall = 0.7 + 0.3 * ((i * 0.37) % 1);
     const first = position.length / 3;
     position.push(x - wx, 0, z - wz, x + wx, 0, z + wz);
     position.push(x - wx * 0.8 + Math.cos(a) * lean * 0.35, tall * 0.55, z - wz * 0.8 + Math.sin(a) * lean * 0.35);

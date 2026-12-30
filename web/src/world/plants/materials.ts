@@ -53,10 +53,11 @@ export function litMaterial(p: Parts, coverage: boolean): Material {
       .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${COMMON}\n${p.fragmentHead}`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${LEAF_LIGHT}\n${MIRROR}`)
       .replace('#include <map_fragment>', p.fragment)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gSky;')
       .replace('#include <normal_fragment_maps>', p.normal)
       // The normals of leaves point out of the crown, not at the eye. At the edge of a crown that would make a mirror of them.
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 = 0.04;\nmaterial.roughness = 0.75;')
-      .replace('#include <lights_fragment_maps>', `${ShaderChunk.lights_fragment_maps}\nradiance = aroundLight(geometryViewDir, geometryNormal, material.roughness) * 0.5;`);
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 = mix(1.0, 0.04, gDull);\nmaterial.roughness = mix(0.9, 0.75, gDull);')
+      .replace('#include <lights_fragment_maps>', `${ShaderChunk.lights_fragment_maps}\nradiance = aroundLight(geometryViewDir, geometryNormal, material.roughness) * mix(1.0, 0.5, gDull);`);
   };
   m.customProgramCacheKey = () => `plant-${p.key}`;
   return m;
@@ -100,7 +101,7 @@ if (vPlant.a > 0.5) {
   diffuseColor.rgb = barkColor(vWorld);
   gLeaf = 0.0;
 }
-diffuseColor.rgb *= mix(0.35, 1.0, vPlant.r) * (1.0 - 0.5 * uNight);`,
+diffuseColor.rgb *= mix(0.5, 1.0, vPlant.r) * (1.0 - 0.5 * uNight);`,
     // Both sides of a leaf have the light of the place in the crown. Cards differ a little, or the crown would be a balloon.
     normal: /* glsl */ `
 normal = normalize(vNormal);
