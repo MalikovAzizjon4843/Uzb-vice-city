@@ -442,7 +442,7 @@ Low, medium and high look the same as before (what moves aside) and are as fast.
 Known gaps:
 
 - Bushes and flower beds have no colliders: cars drive through them.
-- Trunks of planes are up to 8 cm thicker or thinner than their colliders, which the lower levels share.
+- Trunks of small planes are up to about 20 cm thicker than their colliders, which the lower levels share.
 - Far trees are about 5% lighter than close ones, and have no shade of their own.
 - The first colour of the player's car is orange-red by definition (`#c2410c`).
 - The plants were not looked at in the second city, in a storm or in dust.
