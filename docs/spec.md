@@ -180,6 +180,9 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   - Roads have a shader of their own there, and walls and paving get relief (`world/surface`). The graphics card paints its
     textures when the level is chosen. Cracks, holes, worn paint and puddles are found by their place in the world, so a line on
     a road breaks where the road does. Cracks and holes have parallax within 15 m.
+  - Streets lie up to five deep at a junction. Before anything flat, `cover` (`world/materials.ts`) counts the layers of asphalt
+    in the stencil, so that the shader of the ground runs only for the last one. Whatever is painted on the ground there
+    must be asphalt, or drawn after it.
   - Wet ground mirrors the scene. `picture/wetMirror.ts` draws it once more from below, half as wide and high, with trees as
     photos, whenever `WorldApi.wetGround.wetness` is above 2%, and hands the picture to the ground shaders, which blur it.
     Flat things (`renderOrder` below 0), transparent ones and those that write no depth are left out, and so is every mesh
@@ -209,6 +212,9 @@ frame   world.setFocus -> update: vehicle, world, traffic, camera, taxi, race, h
   45 m, a tenth of the cards up to about 115 m, and is a photo from one of 16 sides beyond, taken on the graphics card at the start.
   They change pixel by pixel. Grass tufts stand within 33 m, where a map of the ground, drawn from above, says so: a mesh is on
   that map when it is on `GRASS_LAYER`.
+- `world/build/bends.ts` turns the bends of streets, which the map has as a few straight pieces, into curves when a block is
+  built, on every level. No point moves farther than about a metre; junctions, corners and block borders stay. `WorldApi`
+  gives the curved roads to everyone, so traffic and the minimap follow what is drawn. Routes of races come from the block files.
 - `world/build/flora.ts` places bushes and flower beds in the worker. They are only drawn on Ultra and have no colliders.
 - Lamps, street trees, benches and fences are not in the map. `world/build/streetside.ts` places them along streets, never on a
   carriageway, in a building, in water or within 5 m of a block border, behind which it cannot see the streets.

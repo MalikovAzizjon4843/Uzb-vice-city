@@ -18,6 +18,8 @@ those buildings always get an estimate.
 
 All facades, ornaments and shop signs are painted by `web/src/world/facadeAtlas.ts`. The signs only say what a shop sells.
 
+The close-up surfaces and cracks of the Ultra level are painted by the graphics card from `web/src/world/surface/paint.ts`.
+
 The ground tiles (asphalt, slabs, concrete, soil, grass) are painted by `web/src/world/groundTextures.ts`, and trees, lamps,
 benches, fences and bus stops are built by `web/src/world/propGeometry.ts`. No outside textures or models.
 

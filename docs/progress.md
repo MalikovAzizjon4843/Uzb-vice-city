@@ -465,3 +465,39 @@ A bot drove the big circuit of the first city at 18:12, clear, with traffic, 192
 
 A fourth drive does not count: the browser window was hidden during it. At most 1.68 million triangles and 259 draw calls at 25
 places in four directions.
+
+## Stage 10: asphalt and wet roads
+
+Done, on Ultra only: asphalt with relief of two sizes, polished wheel tracks, patches, oil, manholes, dust along kerbs, sparse cracks
+and a few holes with parallax within 15 m, worn lines, slabs, kerbs and concrete. Relief and roughness of brick, plaster, panels, tiles
+and glass. Rain darkens the ground, fills low places and wheel tracks, and dries slowly. Wet ground mirrors buildings, trees,
+cars and lamps; at night signals, headlights and shop windows draw long streaks.
+
+Done on every level: bends of streets are curves, made while a block is built. The block files did not change.
+
+Measured on 31 December 2026 on the owner's computer, RTX 4060 Ti, 1920x1080, with traffic, 164 Hz as the limit. A bot drove the
+big circuit of the first city at up to 50 km/h for three minutes each time:
+
+| Drive | FPS | 1% low | Longest frame | Frames over 33 ms |
+| --- | --- | --- | --- | --- |
+| 18:12, dry | 165.0 | 161.2 | 6.3 ms | 0 |
+| 18:12, rain begins after 15 s and ends after 100 s | 165.0 | 160.2 | 18.2 ms | 0 |
+| 21:30, rain | 165.0 | 160.7 | 12.2 ms | 0 |
+
+- The first version did not reach the goal: 1% low 76 to 88. Ground under asphalt, and asphalt under asphalt, was shaded for nothing.
+  Counting the layers first brought the scene from 6.4 to 3.0 ms at a wide junction; before this stage it was 5.5 ms there.
+- The mirror costs 0.2 ms, and only while the ground is wet.
+- At 25 places in four directions: at most 1.74 million triangles and 273 draw calls dry, 1.81 million and 357 wet.
+- Low, medium and high: the same picture as before to the pixel with the curves switched off, up to 8 pixels in a view that differ
+  by one step or a few. The curves add up to about 30 000 triangles there.
+
+Known gaps:
+
+- The mirror is flat, at y = 0: things on a raised kerb are mirrored a hand too low, and grass is not mirrored.
+- Headlights are mirrored as points, not as streaks, close to the cars. Tyres leave no trail in water and throw no spray.
+- The dust beside a kerb also follows the edge of a street where it runs into another, as a brown strip across the junction.
+- 8 places of the first city where one street goes on in a wider one still have a step in their edge: a road has one width.
+- Some trees beside curved streets stand a little elsewhere than before.
+- Bends right at a block border stay as the map has them.
+
+Not checked: Ultra in the second city, in a race with ten cars, on another graphics card, and with the new curves the lower levels' FPS.
