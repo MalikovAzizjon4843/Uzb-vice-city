@@ -11,6 +11,7 @@ import { createPhysicsWorld, loadRapier } from '../src/core/physics';
 import type { TreeCollider } from '../src/world/blockColliders';
 import { addColliders, thinTrees } from '../src/world/blockColliders';
 import { BlockStreamer, LOAD_DISTANCE, UNLOAD_DISTANCE } from '../src/world/blockStreamer';
+import { roundBends } from '../src/world/build/bends';
 import { buildBlock } from '../src/world/build/buildBlock';
 import type { Look } from '../src/world/build/facades';
 import { ACCENTS, DESIGNS, FRAMES, LAYOUT_COUNT, PERIOD, TALL, Tile, designsFor, layoutTable, lookCode, planLooks, planWall, tileAt, wallCode } from '../src/world/build/facades';
@@ -118,17 +119,37 @@ describe('block building', () => {
     ['a right angle', [100, 100, 160, 100, 160, 160]],
   ])('does not fold the road over itself in %s', (_name, points) => {
     for (const width of [3, 12, 24]) {
-      const { ground, asphalt } = buildBlock(block({ roads: [road(points, { width })] }));
+      const { ground, asphalt, roads } = buildBlock(block({ roads: [road(points, { width })] }));
       expectConsistentWinding(ground!);
       expectConsistentWinding(asphalt!);
       // No gaps either: the middle of the road and points near both edges are covered at every bend.
-      for (let i = 2; i + 2 < points.length; i += 2) {
+      const drawn = roads[0]!.points;
+      for (let i = 2; i + 2 < drawn.length; i += 2) {
         for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
           const reach = width * 0.4;
-          expect(covers(asphalt!, points[i]! + dx * reach, points[i + 1]! + dz * reach)).toBe(true);
+          expect(covers(asphalt!, drawn[i]! + dx * reach, drawn[i + 1]! + dz * reach)).toBe(true);
         }
       }
     }
+  });
+
+  it('makes a bend of the map a curve and leaves straight streets, corners and ends in place', () => {
+    const turns = (p: readonly number[]): number[] =>
+      Array.from({ length: p.length / 2 - 2 }, (_, i) => {
+        const [ax, az, bx, bz, cx, cz] = p.slice(i * 2, i * 2 + 6) as [number, number, number, number, number, number];
+        return Math.abs(Math.atan2((bx - ax) * (cz - bz) - (bz - az) * (cx - bx), (bx - ax) * (cx - bx) + (bz - az) * (cz - bz)));
+      });
+    const parts = [road([100, 100, 160, 100], { endNode: 1 }), road([160, 100, 220, 120, 280, 120], { startNode: 1 })];
+    const [first, second] = roundBends(parts) as [Road, Road];
+    expect(first.points.slice(0, 2)).toEqual([100, 100]);
+    expect(second.points.slice(-2)).toEqual([280, 120]);
+    expect(first.points.slice(-2)).toEqual(second.points.slice(0, 2));
+    expect(Math.max(...turns([...first.points, ...second.points.slice(2)]))).toBeLessThan(0.1);
+
+    // A side street holds the node in its place.
+    const joined = roundBends([...parts, road([160, 100, 160, 200], { startNode: 1 })]);
+    expect(joined[1]!.points.slice(0, 2)).toEqual([160, 100]);
+    for (const points of [[100, 100, 200, 100], [100, 100, 160, 100, 160, 160]]) expect(roundBends([road(points)])[0]!.points).toEqual(points);
   });
 
   it('knows the surface under a point', () => {
@@ -195,16 +216,16 @@ describe('block building', () => {
       const shelters = { mapped: 0, placed: 0 };
       const physics = new rapier.World({ x: 0, y: 0, z: 0 });
       const data = readdirSync(dir).map((f) => decodeBlock(new Uint8Array(readFileSync(dir + f))));
-      for (const b of data) {
-        const payload = buildBlock(b);
+      const built = data.map((b) => ({ b, payload: buildBlock(b) }));
+      for (const { b, payload } of built) {
         shelters.mapped += b.points.filter((p) => p.kind === PointKind.BusStop).length;
         shelters.placed += payload.props.filter((p) => p.kind === PropKind.BusStop).reduce((n, p) => n + p.items.length / 4, 0);
         for (const _ of addColliders(rapier, physics, { ...payload, colliders: [] }, []));
       }
       physics.step();
       // Roads of all blocks, so that an object is also checked against the street behind a block border.
-      for (const b of data) {
-        for (const r of b.roads) {
+      for (const { b, payload } of built) {
+        for (const r of payload.roads) {
           if (r.class > RoadClass.Residential) continue;
           for (let i = 0; i + 3 < r.points.length; i += 2) {
             const [ax, az, bx, bz] = r.points.slice(i, i + 4) as [number, number, number, number];

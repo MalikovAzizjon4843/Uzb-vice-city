@@ -3,6 +3,7 @@ import type { FlatPoints } from '../../contracts/geo';
 import { blockIndexAt, blockOrigin } from '../../contracts/geo';
 import { BLOCK_SIZE } from '../../contracts/units';
 import { Surface } from '../../contracts/world';
+import { roundBends } from './bends';
 import { addBuildingTrim } from './buildingTrim';
 import { ColliderWriter, addBuildingFar, addBuildingNear, isGrounded } from './buildings';
 import { buildFlora } from './flora';
@@ -24,7 +25,8 @@ import { buildFootprints, buildSurface } from './surface';
  * All the heavy work for one block. Pure, so it runs in the worker and in tests. Inside of `replaced`, outlines in world
  * metres, stand landmarks: buildings there are not drawn, and nothing else is put there.
  */
-export function buildBlock(map: BlockData, replaced: readonly FlatPoints[] = []): BlockPayload {
+export function buildBlock(file: BlockData, replaced: readonly FlatPoints[] = []): BlockPayload {
+  const map: BlockData = { ...file, roads: roundBends(file.roads) };
   const origin = blockOrigin(map);
   const cleared = replaced.map((ring) => ring.map((v, i) => v - (i % 2 === 0 ? origin.x : origin.z)));
   const block = cleared.length === 0 ? map : { ...map, buildings: map.buildings.filter((b) => !isReplaced(b, cleared)) };
