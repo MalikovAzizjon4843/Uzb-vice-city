@@ -1,6 +1,6 @@
 import type { IUniform, PerspectiveCamera, RawShaderMaterial, Scene, Texture, WebGLRenderer } from 'three';
 import {
-  AdditiveBlending, DepthTexture, HalfFloatType, LinearFilter, Matrix3, NearestFilter, RGFormat, UnsignedIntType, Vector2, Vector3,
+  AdditiveBlending, DepthStencilFormat, DepthTexture, HalfFloatType, LinearFilter, Matrix3, NearestFilter, RGFormat, UnsignedInt248Type, Vector2, Vector3,
   Vector4, WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -50,9 +50,10 @@ export class RealPicture {
     this.#renderer = renderer;
     this.#mirror = new WetMirror(renderer);
     const light = { type: HalfFloatType, depthBuffer: false } as const;
-    const depth = new DepthTexture(1, 1, UnsignedIntType);
+    const depth = new DepthTexture(1, 1, UnsignedInt248Type);
+    depth.format = DepthStencilFormat;
     depth.minFilter = depth.magFilter = NearestFilter;
-    this.#scene = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: SAMPLES, depthTexture: depth });
+    this.#scene = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: SAMPLES, depthTexture: depth, stencilBuffer: true, resolveStencilBuffer: false });
     this.#lit = new WebGLRenderTarget(1, 1, light);
     const open = { ...light, format: RGFormat, minFilter: NearestFilter, magFilter: NearestFilter } as const;
     this.#open = new WebGLRenderTarget(1, 1, open);

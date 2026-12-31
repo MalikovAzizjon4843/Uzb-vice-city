@@ -1,7 +1,7 @@
 import { Tile } from '../build/facades';
 import { Ground, RoadBed } from '../build/ground';
 import { GroundLayer } from '../groundTextures';
-import { CRACK_METRES, GRAIN_METRES, Grain } from './paint';
+import { CRACK_METRES, GRAIN_METRES, Grain, SOFT_TEXELS } from './paint';
 
 /** Cracks and holes have real depth up to this distance, metres. */
 const DEEP_UNTIL = 15;
@@ -9,6 +9,12 @@ const DEEP_UNTIL = 15;
 /** Close-up surfaces on a wall or on the ground. */
 export const GRAIN = /* glsl */ `
 uniform highp sampler2DArray uGrain;
+uniform sampler2D uSoft;
+// The same kind of thing as noise(), for one look at a texture instead of four sums. Not fine enough for slopes.
+float soft(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  return textureLod(uSoft, (i + f * f * (3.0 - 2.0 * f) + 0.5) / ${SOFT_TEXELS}.0, 0.0).r;
+}
 const float GRAIN_METRES[${GRAIN_METRES.length}] = float[](${GRAIN_METRES.map((m) => m.toFixed(2)).join(', ')});
 // Slope, shade around 1, height. p in metres.
 vec4 grainAt(int kind, vec2 p, vec2 dx, vec2 dy) {
@@ -74,18 +80,18 @@ vec4 holeNear(vec2 at) {
   float size = 0.24 + 0.26 * hash(cell + 43.0);
   return vec4((cell + 0.15 + 0.7 * vec2(hash(cell + 47.0), hash(cell + 53.0))) * 21.0, size, 0.045);
 }
-float crackShare(vec2 at) { return smoothstep(0.66, 0.77, noise(at * 0.047 + 3.0) * 0.72 + noise(at * 0.21 + 9.0) * 0.28); }
+float crackShare(vec2 at) { return smoothstep(0.66, 0.77, soft(at * 0.047 + 3.0) * 0.72 + soft(at * 0.21 + 9.0) * 0.28); }
 float holeShape(vec2 at, vec4 hole) {
   if (hole.z <= 0.0) return 0.0;
   vec2 q = at - hole.xy;
-  float ragged = 0.75 + 0.35 * noise(at * 5.0) + 0.16 * noise(at * 19.0);
+  float ragged = 0.75 + 0.35 * soft(at * 5.0) + 0.16 * soft(at * 19.0);
   return 1.0 - smoothstep(0.62, 1.0, length(q * vec2(1.0, 0.8)) / (hole.z * ragged));
 }
 // Metres below the road.
 float depthAt(vec2 at, float cracks, vec4 hole, vec2 dx, vec2 dy) {
   float deep = cracks > 0.0 ? textureGrad(uCracks, at / ${CRACK_METRES}.0, dx, dy).r * cracks * 0.022 : 0.0;
   float bowl = holeShape(at, hole);
-  return max(deep, bowl * hole.w * (0.8 + 0.3 * noise(at * 14.0)));
+  return max(deep, bowl * hole.w * (0.8 + 0.3 * soft(at * 14.0)));
 }
 `;
 export const ROAD = `${GRAIN}${WATER}${DAMAGE}`;
@@ -110,12 +116,13 @@ float far = length(toEye);
 toEye /= far;
 // How readily water stays, and how soon it goes.
 float low = 0.0, first = 0.0;
-float wide = noise(at * 0.06 + seed), middle = noise(at * 0.6);
+float wide = soft(at * 0.06 + seed), middle = soft(at * 0.6);
 float crackPart = 0.0, deep = 0.0, bowl = 0.0;
 
 if (isPaved) {
-  crackPart = crackShare(at);
-  vec4 hole = holeNear(at);
+  // Far away a crack is thinner than a pixel.
+  crackPart = far < 70.0 ? crackShare(at) * (1.0 - smoothstep(45.0, 70.0, far)) : 0.0;
+  vec4 hole = far < 70.0 ? holeNear(at) : vec4(0.0);
   vec2 cdx = dx / ${CRACK_METRES}.0, cdy = dy / ${CRACK_METRES}.0;
   float depth = 1.0 - smoothstep(${(DEEP_UNTIL * 0.6).toFixed(1)}, ${DEEP_UNTIL}.0, far);
   bool isNear = hole.z > 0.0 && distance(at, hole.xy) < hole.z * 1.6 + 0.2;
@@ -157,11 +164,11 @@ if (isLine) {
   else if (style < 6.5) paint = band(fract(across), 0.25, 0.75, size.x);
   else paint = clamp((0.5 - abs(across)) / size.x + 0.5, 0.0, 1.0);
   // Old paint: gone from whole stretches, flaked off lumps and high stones, and none over a crack.
-  float age = noise(at * 0.13 + 21.0) * 0.6 + noise(at * 0.9) * 0.4;
+  float age = soft(at * 0.13 + 21.0) * 0.6 + soft(at * 0.9) * 0.4;
   float left = 1.0 - smoothstep(0.34, 0.74, age) * 0.9;
-  float flakes = (lumps.a - 0.55) * 1.3 + (fine.a - 0.45) * 0.5 + (noise(at * 7.0) - 0.5) * 0.9 + (noise(at * 31.0) - 0.5) * 0.5;
+  float flakes = (lumps.a - 0.55) * 1.3 + (fine.a - 0.45) * 0.5 + (soft(at * 7.0) - 0.5) * 0.9 + (soft(at * 31.0) - 0.5) * 0.5;
   float kept = smoothstep(-0.12, 0.12, left - 0.36 - flakes * (0.45 + 0.6 * age));
-  diffuseColor.rgb = vec3(0.62, 0.61, 0.57) * (0.78 + 0.22 * fine.b) * mix(0.72, 1.04, noise(at * 1.7 + 4.0));
+  diffuseColor.rgb = vec3(0.62, 0.61, 0.57) * (0.78 + 0.22 * fine.b) * mix(0.72, 1.04, soft(at * 1.7 + 4.0));
   alpha = paint * mix(0.10, 0.90, kept) * (1.0 - max(crack, bowl));
   slope += fine.rg * 0.10 * closeBy + lumps.rg * 0.10;
   rough = 0.68;
@@ -178,8 +185,8 @@ if (isLine) {
     float width = 2.0 * half2 / lanes;
     float lane = (across + half2) / width;
     float inLane = (fract(lane) - 0.5) * width;
-    float track = abs(abs(inLane) - 0.78 - 0.10 * (noise(vec2(vDetail.y * 0.07, floor(lane) + seed)) - 0.5));
-    float used = 0.55 + 0.8 * noise(vec2(vDetail.y * 0.05, floor(lane) * 7.0 + seed));
+    float track = abs(abs(inLane) - 0.78 - 0.10 * (soft(vec2(vDetail.y * 0.07, floor(lane) + seed)) - 0.5));
+    float used = 0.55 + 0.8 * soft(vec2(vDetail.y * 0.05, floor(lane) * 7.0 + seed));
     float rolled = exp(-track * track * 11.0) * used;
     // Tyres polish the stones and press the road down. The moon would draw stripes on dry ones.
     rough -= 0.17 * rolled * (1.0 - uNight * (1.0 - uWet));
@@ -189,11 +196,11 @@ if (isLine) {
     first = rolled;
     // Oil drips in the middle of a lane, most where cars wait.
     float drips = exp(-inLane * inLane * 7.0);
-    float oil = drips * smoothstep(0.45, 0.8, noise(vec2(vDetail.y * 0.09, floor(lane) * 5.0 + seed + 2.0))) * 0.35;
+    float oil = drips * smoothstep(0.45, 0.8, soft(vec2(vDetail.y * 0.09, floor(lane) * 5.0 + seed + 2.0))) * 0.35;
     vec2 drop = floor(at * 1.1), off = fract(at * 1.1) - 0.3 - 0.4 * vec2(hash(drop + 61.0), hash(drop + 67.0));
     float spot = step(hash(drop + 71.0), 0.32 * drips);
     float radius = 0.06 + 0.20 * hash(drop + 73.0);
-    oil = max(oil, spot * smoothstep(radius, radius * 0.45, length(off) + 0.05 * (noise(at * 17.0) - 0.5)) * 0.75);
+    oil = max(oil, spot * smoothstep(radius, radius * 0.45, length(off) + 0.05 * (soft(at * 17.0) - 0.5)) * 0.75);
     color *= 1.0 - 0.62 * oil;
     rough -= 0.28 * oil;
     // Mended places: another tar, smoother, a little higher, with a seam around.
@@ -205,10 +212,10 @@ if (isLine) {
       reach.x = min(reach.x, width * 0.42);
       vec2 middle2 = vec2((hash(pick + 3.0) - 0.5) * (width - 2.0 * reach.x) * 0.8, 6.5 + (hash(pick + 4.0) - 0.5) * 5.0);
       vec2 q = abs(vec2(inLane, mod(vDetail.y, 13.0)) - middle2) - reach;
-      float outside = max(q.x, q.y) + (noise(at * 3.0) - 0.5) * 0.09 + (noise(at * 23.0) - 0.5) * 0.02;
+      float outside = max(q.x, q.y) + (soft(at * 3.0) - 0.5) * 0.09 + (soft(at * 23.0) - 0.5) * 0.02;
       float w = max(size.x, size.y);
       float inside = clamp(0.5 - outside / w, 0.0, 1.0);
-      float seam = line(outside, 0.022 + 0.02 * noise(at * 6.0), w);
+      float seam = line(outside, 0.022 + 0.02 * soft(at * 6.0), w);
       color = mix(color, tar * (chance < 0.05 ? 1.12 : 0.60) * (0.88 + 0.24 * middle) * mix(1.0, fine.b, 0.7), inside * 0.88);
       color *= 1.0 - 0.55 * seam;
       rough = mix(rough - 0.07 * inside, 0.55, seam);
@@ -237,7 +244,7 @@ if (isLine) {
   low += 0.6 * bowl + 0.2 * crack;
   // Dust and sand gather along the kerb, where the road also lies lowest.
   float edge = half2 - abs(across);
-  float side = (0.35 + 0.65 * noise(vec2(vDetail.y * 0.11, seed + sign(across)))) * smoothstep(0.75, 0.05, edge + (middle - 0.5) * 0.7 + (lumps.a - 0.5) * 0.8) * step(1.2, half2);
+  float side = (0.35 + 0.65 * soft(vec2(vDetail.y * 0.11, seed + sign(across)))) * smoothstep(0.75, 0.05, edge + (middle - 0.5) * 0.7 + (lumps.a - 0.5) * 0.8) * step(1.2, half2);
   color = mix(color, vec3(0.31, 0.26, 0.19) * (0.75 + 0.25 * fine.b) * lumps.b, side * 0.62);
   rough = mix(rough, 0.96, side);
   slope *= 1.0 - 0.5 * side;
@@ -245,7 +252,7 @@ if (isLine) {
   diffuseColor.rgb = color;
 } else {
   vec4 t = tile(${GroundLayer.Soil}, at, dx, dy);
-  float middle3 = noise(at * 0.4);
+  float middle3 = soft(at * 0.4);
   diffuseColor.rgb *= (0.78 + 0.3 * middle3) * t.b;
   if (bed == ${RoadBed.Gravel}) diffuseColor.rgb *= 0.75 + 0.6 * t.a;
   // Ruts.
@@ -253,7 +260,7 @@ if (isLine) {
   if (bed == ${RoadBed.Dirt}) diffuseColor.rgb *= 1.0 - 0.14 * exp(-rut * rut * 9.0);
   slope = t.rg * 0.45;
   low = hillsOf(at) + 0.2 * exp(-rut * rut * 9.0);
-  alpha = 1.0 - smoothstep(vDetail.z - 0.5, vDetail.z, abs(across) + (noise(at * 1.7) - 0.5) * 0.7 + (0.5 - t.a) * 0.2);
+  alpha = 1.0 - smoothstep(vDetail.z - 0.5, vDetail.z, abs(across) + (soft(at * 1.7) - 0.5) * 0.7 + (0.5 - t.a) * 0.2);
   if (style > 0.5 && style < 4.5) {
     float sleeper = band(fract(vDetail.y / 0.65), 0.0, 0.4, size.y / 0.65) * line(across, 1.3, size.x);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.10, 0.085), sleeper * 0.7);
@@ -282,7 +289,7 @@ totalEmissiveRadiance += diffuseColor.rgb * lampLight(vWorld.xz) * 1.6 * (1.0 - 
 
 /** Wide shallow hollows. They are the same under a road, its lines and the paving beside it. */
 export const HOLLOWS = /* glsl */ `
-float hillsOf(vec2 at) { return noise(at * 0.13 + 5.0) * 0.52 + noise(at * 0.47) * 0.30 + noise(at * 1.7) * 0.10; }
+float hillsOf(vec2 at) { return soft(at * 0.13 + 5.0) * 0.52 + soft(at * 0.47) * 0.30 + soft(at * 1.7) * 0.10; }
 `;
 
 /** After the switch over the kinds of ground in GROUND (materials.ts): what the Ultra level changes. */
@@ -302,11 +309,11 @@ if (isStone) {
   vec4 g = grainAt(${Grain.Paving}, p + own * 3.0, px, py);
   vec2 from = abs(fract(p / 0.4) - 0.5) * 0.4;
   float joint = smoothstep(0.186, 0.196, max(from.x, from.y)) * closeBy;
-  float chip = smoothstep(0.255, 0.275, from.x + from.y - 0.12 * noise(p * 9.0)) * step(0.8, other) * closeBy;
+  float chip = smoothstep(0.255, 0.275, from.x + from.y - 0.12 * soft(p * 9.0)) * step(0.8, other) * closeBy;
   diffuseColor.rgb *= g.b * (0.90 + 0.20 * other) * (1.0 - 0.35 * joint) * (1.0 - 0.3 * chip);
   // Gum, spills and the grey of many soles.
-  diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.5, 0.75, noise(at * 1.3 + 8.0));
-  diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.62, 0.72, noise(at * 9.0)) * step(0.7, noise(at * 0.8 + 2.0)) * closeBy;
+  diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.5, 0.75, soft(at * 1.3 + 8.0));
+  diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.62, 0.72, soft(at * 9.0)) * step(0.7, soft(at * 0.8 + 2.0)) * closeBy;
   grain = g.rg * 0.16 + (vec2(own, other) - 0.5) * 0.05 * (1.0 - joint);
   rough = 0.80 + 0.10 * other + 0.1 * joint;
   low += 0.12 * joint + (own - 0.5) * 0.16 - 0.05;
@@ -315,9 +322,9 @@ if (isStone) {
   float stone = floor(strip.y);
   diffuseColor.rgb *= g.b * (0.84 + 0.28 * hash(vec2(stone, 7.0)));
   // Tyres and splashes blacken the foot. Edges get knocked off.
-  float foot = 1.0 - smoothstep(0.0, 0.13, vWorld.y + (noise(strip * 4.0) - 0.5) * 0.09);
+  float foot = 1.0 - smoothstep(0.0, 0.13, vWorld.y + (soft(strip * 4.0) - 0.5) * 0.09);
   diffuseColor.rgb *= 1.0 - 0.42 * foot;
-  float knocked = smoothstep(0.62, 0.72, noise(strip * vec2(9.0, 5.0) + 3.0)) * smoothstep(0.08, 0.14, vWorld.y);
+  float knocked = smoothstep(0.62, 0.72, soft(strip * vec2(9.0, 5.0) + 3.0)) * smoothstep(0.08, 0.14, vWorld.y);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(1.22, 1.16, 1.06), knocked * 0.6);
   normal = normalize(normal + (viewMatrix * vec4(g.r + knocked * 0.5, 0.0, g.g, 0.0)).xyz * 0.16 * closeBy);
   rough = 0.86;

@@ -1,6 +1,8 @@
 import type { IUniform, Material, Object3D, Texture, WebGLRenderer } from 'three';
 import {
-  Color, CustomBlending, ShaderChunk, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, MeshStandardMaterial, OneFactor, RGBAIntegerFormat, RepeatWrapping, SRGBColorSpace,
+  AlwaysDepth, Color, CustomBlending, DataArrayTexture, DataTexture, DecrementStencilOp, EqualStencilFunc, GreaterEqualStencilFunc,
+  IncrementStencilOp, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, MeshStandardMaterial, OneFactor, RGBAIntegerFormat,
+  RepeatWrapping, SRGBColorSpace, ShaderChunk, ShaderMaterial,
   UnsignedByteType, Vector2, Vector3, Vector4, ZeroFactor,
 } from 'three';
 import { ACCENTS, FRAMES, LAYOUT_COUNT, PERIOD, TALL, Tile, layoutTable } from './build/facades';
@@ -40,6 +42,8 @@ export interface WorldMaterials {
   /** The same for the bare ground under all blocks. The only flat thing that writes depth. */
   readonly plain: Material;
   readonly asphalt: Material;
+  /** Counts, before anything flat is drawn, how often each pixel gets asphalt. Seen only on the Ultra level. */
+  readonly cover: Material;
   readonly prop: Material;
   /** Famous buildings, see landmarks/. */
   readonly landmark: Material;
@@ -55,7 +59,7 @@ export interface WorldMaterials {
 }
 
 /** Drawing order of the flat layers. Everything else has 0 and is drawn later. */
-export const RenderOrder = { Sky: -10, Plain: -9, Ground: -8, Asphalt: -7, Markings: -6.5, Contact: -4 } as const;
+export const RenderOrder = { Sky: -10, Cover: -9.5, Plain: -9, Ground: -8, Asphalt: -7, Markings: -6.5, Contact: -4 } as const;
 
 /** Ground and roads are on it too, for the map of where grass grows (plants/grass.ts). */
 export const GRASS_LAYER = 5;
@@ -597,6 +601,25 @@ function createLandmarkTexture(): DataArrayTexture {
 
 interface MaterialSet extends Pick<WorldMaterials, 'building' | 'ground' | 'plain' | 'asphalt' | 'prop' | 'landmark'> {}
 
+/** Only for asphalt that hides what is under it: tracks and railways have soft edges. */
+function createCover(): Material {
+  const cover = new ShaderMaterial({
+    vertexShader: /* glsl */ `
+attribute vec4 detail;
+void main() {
+  bool isPaved = mod(floor(detail.w / 128.0), 8.0) == ${RoadBed.Asphalt}.0;
+  gl_Position = isPaved ? projectionMatrix * modelViewMatrix * vec4(position, 1.0) : vec4(0.0, 0.0, 2.0, 1.0);
+}`,
+    fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
+    colorWrite: false, depthFunc: AlwaysDepth,
+    // A little nearer than the endless ground, which is then left out too.
+    polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4,
+    stencilWrite: true, stencilZPass: IncrementStencilOp,
+  });
+  cover.visible = false;
+  return cover;
+}
+
 export function createMaterials(): WorldMaterials {
   const uniforms: WorldUniforms = { uNight: { value: 0 }, uSky: { value: new Color() }, uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uSun: { value: new Vector3(0, 1, 0) }, uHours: { value: 0 } };
   const facades = createFacadeTextures();
@@ -608,13 +631,13 @@ export function createMaterials(): WorldMaterials {
   const light = new GroundLight();
   const flat = { ...uniforms, uTiles: { value: tiles }, uLamps: { value: light.texture } };
   // Of the Ultra level.
-  const grain: IUniform<Texture | null> = { value: null }, cracks: IUniform<Texture | null> = { value: null };
+  const grain: IUniform<Texture | null> = { value: null }, cracks: IUniform<Texture | null> = { value: null }, soft: IUniform<Texture | null> = { value: null };
   const mirror: IUniform<Texture | null> = { value: null }, mirrorView = { value: new Vector4() };
   let paint: SurfacePaint | null = null;
   const landmarkTiles = createLandmarkTexture();
   const around: IUniform<Texture | null> = { value: null };
   const createSet = (realistic: boolean): MaterialSet => {
-    const surface = realistic ? { uGrain: grain, uCracks: cracks, uMirror: mirror, uMirrorView: mirrorView } : {};
+    const surface = realistic ? { uGrain: grain, uCracks: cracks, uSoft: soft, uMirror: mirror, uMirrorView: mirrorView } : {};
     const make = (own: object, key: string, fragment: string, input: keyof typeof INPUTS): Material => material({ ...uniforms, ...own, ...surface, ...(realistic && { uAround: around }) }, key, fragment, input, realistic);
     const set = {
       building: make(walls, 'building', FACADE, 'wall'),
@@ -637,8 +660,14 @@ export function createMaterials(): WorldMaterials {
     return set;
   };
   const sets = [createSet(false), createSet(true)] as const;
+  // Streets lie over the ground and over each other, up to five deep at a junction, and the shader of the Ultra level is
+  // dear. So the stencil first counts the layers of asphalt. Then the ground is left out under them, and each layer that
+  // others will cover only takes one off the count. The last one is always drawn.
+  const cover = createCover();
+  sets[1].ground.setValues({ stencilWrite: true, stencilFunc: EqualStencilFunc, stencilRef: 0 });
+  sets[1].asphalt.setValues({ stencilWrite: true, stencilFunc: GreaterEqualStencilFunc, stencilRef: 1, stencilFail: DecrementStencilOp });
   let current = sets[0];
-  const all = [...sets.flatMap((set) => Object.values(set) as Material[]), landmarkTiles, facades.atlas, facades.layout, tiles, light];
+  const all = [cover, ...sets.flatMap((set) => Object.values(set) as Material[]), landmarkTiles, facades.atlas, facades.layout, tiles, light];
   const paintLandmarks = (layers: ReadonlySet<number>): void => {
     // Its memory on the graphics card has the size of the first upload.
     landmarkTiles.dispose();
@@ -655,6 +684,7 @@ export function createMaterials(): WorldMaterials {
     if (next === current) return;
     const exchange = new Map((Object.keys(current) as (keyof MaterialSet)[]).map((key) => [current[key], next[key]]));
     current = next;
+    cover.visible = realistic;
     if (realistic) paint = paintSurfaces(renderer);
     else {
       paint?.dispose();
@@ -663,6 +693,7 @@ export function createMaterials(): WorldMaterials {
     }
     grain.value = paint?.grain ?? null;
     cracks.value = paint?.cracks ?? null;
+    soft.value = paint?.soft ?? null;
     scene.traverse((o) => {
       if (o instanceof Mesh) o.material = exchange.get(o.material as Material) ?? o.material;
     });
@@ -672,6 +703,7 @@ export function createMaterials(): WorldMaterials {
     get ground() { return current.ground; },
     get plain() { return current.plain; },
     get asphalt() { return current.asphalt; },
+    cover,
     get prop() { return current.prop; },
     get landmark() { return current.landmark; },
     setRealistic, setMirror, paintLandmarks, light, uniforms,

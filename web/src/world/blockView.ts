@@ -52,7 +52,13 @@ export class BlockView {
     this.#group.position.set(this.#origin.x, 0, this.#origin.z);
 
     this.#flat(payload.ground, materials.ground, RenderOrder.Ground)?.layers.enable(GRASS_LAYER);
-    this.#flat(payload.asphalt, materials.asphalt, RenderOrder.Asphalt)?.layers.enable(GRASS_LAYER);
+    const asphalt = this.#flat(payload.asphalt, materials.asphalt, RenderOrder.Asphalt);
+    asphalt?.layers.enable(GRASS_LAYER);
+    if (asphalt) {
+      const cover = new Mesh(asphalt.geometry, materials.cover);
+      cover.renderOrder = RenderOrder.Cover;
+      this.#group.add(cover);
+    }
     this.#flat(payload.markings, materials.asphalt, RenderOrder.Markings);
 
     const side = BLOCK_SIZE / CELLS;

@@ -1,8 +1,10 @@
 import type { Texture, WebGLRenderer } from 'three';
 import {
-  GLSL3, LinearFilter, LinearMipmapLinearFilter, NoBlending, RawShaderMaterial, RedFormat, RepeatWrapping, WebGLArrayRenderTarget, WebGLRenderTarget,
+  DataTexture, GLSL3, LinearFilter, LinearMipmapLinearFilter, NoBlending, RawShaderMaterial, RedFormat, RepeatWrapping, WebGLArrayRenderTarget,
+  WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { hash01 } from '../build/polygon';
 
 /**
  * Close-up surfaces of the Ultra level. The graphics card paints them when the level is chosen, so nothing has to be loaded.
@@ -125,9 +127,13 @@ void main() {
   result = vec4(max(main1, 0.7 * branch), 0.0, 0.0, 1.0);
 }`;
 
+export const SOFT_TEXELS = 256;
+
 export interface SurfacePaint {
   readonly grain: Texture;
   readonly cracks: Texture;
+  /** One random number in each texel. */
+  readonly soft: Texture;
   dispose(): void;
 }
 
@@ -155,11 +161,16 @@ export function paintSurfaces(renderer: WebGLRenderer): SurfacePaint {
   quad.render(renderer);
   renderer.setRenderTarget(before);
   for (const d of [grains, lines, quad]) d.dispose();
+  const soft = new DataTexture(Uint8Array.from({ length: SOFT_TEXELS ** 2 }, (_, i) => hash01(i, 77) * 256), SOFT_TEXELS, SOFT_TEXELS, RedFormat);
+  soft.wrapS = soft.wrapT = RepeatWrapping;
+  soft.magFilter = soft.minFilter = LinearFilter;
+  soft.needsUpdate = true;
   return {
-    grain: grain.texture, cracks: cracks.texture,
+    grain: grain.texture, cracks: cracks.texture, soft,
     dispose() {
       grain.dispose();
       cracks.dispose();
+      soft.dispose();
     },
   };
 }
